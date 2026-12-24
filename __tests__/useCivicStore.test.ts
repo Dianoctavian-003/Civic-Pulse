@@ -2,6 +2,10 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
+jest.mock('../src/services/documentVault', () => ({
+  listVaultPhotos: jest.fn().mockResolvedValue([]),
+}));
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   INITIAL_CIVIC_REPORTS,
@@ -19,9 +23,11 @@ import {
   selectSelectedReportId,
   selectThemePreference,
   selectTrackingConfig,
+  selectUserReports,
   selectUserLocation,
   useCivicStore,
 } from '../src/store/useCivicStore';
+import { listVaultPhotos } from '../src/services/documentVault';
 import {
   DARK_THEME,
   LIGHT_THEME,
@@ -43,6 +49,7 @@ const resetStoreForTest = () => {
     },
     locationError: null,
     reports: INITIAL_CIVIC_REPORTS,
+    userReports: [],
     disasterZones: INITIAL_DISASTER_ZONES,
     selectedReportId: null,
     activeCategoryFilter: 'all',
@@ -55,6 +62,7 @@ const resetStoreForTest = () => {
 describe('useCivicStore', () => {
   beforeEach(() => {
     resetStoreForTest();
+    jest.mocked(listVaultPhotos).mockResolvedValue([]);
   });
 
   it('initializes with default telemetry, reports, and disaster zones', () => {
@@ -152,6 +160,35 @@ describe('useCivicStore', () => {
     expect(afterUnknown.find((r) => r.id === 'rep-001')!.upvotes).toBe(19);
   });
 
+  it('adds a report immutably and exits simulation mode', () => {
+    useCivicStore.getState().seedSimulatedDataNearUser({
+      latitude: -6.9,
+      longitude: 107.6,
+    });
+    const reportsBefore = selectReports(useCivicStore.getState());
+    const newReport = {
+      id: 'report-new',
+      title: 'Kerusakan Jalan',
+      description: 'Permukaan jalan rusak.',
+      category: 'road_damage' as const,
+      severity: 'low' as const,
+      status: 'pending' as const,
+      coordinate: { latitude: -7.8, longitude: 110.3 },
+      address: '-7.80000, 110.30000',
+      reportedAt: '2025-04-09T07:05:03.000Z',
+      reporterName: 'Dian',
+      upvotes: 0,
+      photoUri: 'file:///documents/vault/report-new.jpg',
+    };
+
+    useCivicStore.getState().addReport(newReport);
+
+    const nextState = useCivicStore.getState();
+    expect(selectReports(nextState)).not.toBe(reportsBefore);
+    expect(selectReports(nextState)[0]).toEqual(newReport);
+    expect(selectIsSimulated(nextState)).toBe(false);
+  });
+
   it('seeds simulated data near user and resets demo data cleanly', () => {
     useCivicStore.getState().setCategoryFilter('flooding');
     useCivicStore
@@ -207,8 +244,129 @@ describe('useCivicStore', () => {
 
     const persistedValue = await AsyncStorage.getItem('civic-pulse-store');
     expect(persistedValue).not.toBeNull();
-    expect(JSON.parse(persistedValue!).state).toEqual({
+    expect(JSON.parse(persistedValue!).state).toMatchObject({
       themePreference: 'dark',
+      userReports: [],
     });
+  });
+
+  it('persists created report metadata without reporter identity', async () => {
+    const report = {
+      id: 'user-report-persisted',
+      title: 'Kerusakan Jalan',
+      description: 'Aspal berlubang.',
+      category: 'road_damage' as const,
+      severity: 'low' as const,
+      status: 'pending' as const,
+      coordinate: { latitude: -7.8, longitude: 110.3 },
+      address: '-7.80000, 110.30000',
+      reportedAt: '2026-12-24T05:00:00.000Z',
+      reporterName: 'Nama Rahasia',
+      upvotes: 0,
+      photoUri: 'file:///documents/vault/report-user-report-persisted.jpg',
+    };
+
+    useCivicStore.getState().addReport(report);
+
+    const persistedValue = await AsyncStorage.getItem('civic-pulse-store');
+    const persisted = JSON.parse(persistedValue!).state;
+    expect(persisted.userReports).toEqual([
+      {
+        id: report.id,
+        title: report.title,
+        description: report.description,
+        category: report.category,
+        severity: report.severity,
+        status: report.status,
+        coordinate: report.coordinate,
+        address: report.address,
+        reportedAt: report.reportedAt,
+        upvotes: 0,
+        photoUri: report.photoUri,
+      },
+    ]);
+    expect(persistedValue).not.toContain('Nama Rahasia');
+    expect(persisted.userReports[0]).not.toHaveProperty('reporterName');
+    expect(selectUserReports(useCivicStore.getState())).toHaveLength(1);
+  });
+
+  it('rehydrates user reports and clears references to missing vault photos', async () => {
+    const availablePhotoUri =
+      'file:///documents/vault/report-photo-available.jpg';
+    const storedReports = [
+      {
+        id: 'report-photo-missing',
+        title: 'Kerusakan Jalan',
+        description: 'Foto telah dihapus dari Vault.',
+        category: 'road_damage',
+        severity: 'low',
+        status: 'pending',
+        coordinate: { latitude: -7.8, longitude: 110.3 },
+        address: '-7.80000, 110.30000',
+        reportedAt: '2026-12-24T05:00:00.000Z',
+        upvotes: 0,
+        photoUri: 'file:///documents/vault/report-photo-missing.jpg',
+        reporterName: 'Identitas lama tidak boleh dipulihkan',
+      },
+      {
+        id: 'report-photo-available',
+        title: 'Banjir',
+        description: 'Foto masih ada.',
+        category: 'flooding',
+        severity: 'low',
+        status: 'pending',
+        coordinate: { latitude: -7.81, longitude: 110.31 },
+        address: '-7.81000, 110.31000',
+        reportedAt: '2026-12-24T05:10:00.000Z',
+        upvotes: 0,
+        photoUri: availablePhotoUri,
+      },
+    ];
+    jest.mocked(listVaultPhotos).mockResolvedValue([
+      { name: 'report-photo-available.jpg', uri: availablePhotoUri, size: 128 },
+    ]);
+    useCivicStore.setState({
+      hasHydrated: false,
+      userReports: [],
+      reports: INITIAL_CIVIC_REPORTS,
+    });
+    await AsyncStorage.setItem(
+      'civic-pulse-store',
+      JSON.stringify({
+        state: { themePreference: 'dark', userReports: storedReports },
+        version: 0,
+      })
+    );
+
+    const hydrated = new Promise<void>((resolve) => {
+      const unsubscribe = useCivicStore.subscribe((state) => {
+        if (state.hasHydrated) {
+          unsubscribe();
+          resolve();
+        }
+      });
+    });
+    await useCivicStore.persist.rehydrate();
+    await hydrated;
+
+    const state = useCivicStore.getState();
+    expect(selectThemePreference(state)).toBe('dark');
+    expect(selectUserReports(state)).toHaveLength(2);
+    expect(selectUserReports(state)[0]).toMatchObject({
+      id: 'report-photo-missing',
+      reporterName: 'Pelapor',
+      photoUri: undefined,
+    });
+    expect(selectUserReports(state)[1]).toMatchObject({
+      id: 'report-photo-available',
+      reporterName: 'Pelapor',
+      photoUri: availablePhotoUri,
+    });
+    expect(selectReports(state).map((report) => report.id)).toContain(
+      'report-photo-missing'
+    );
+    expect(selectReports(state).map((report) => report.id)).toContain(
+      'report-photo-available'
+    );
   });
 });

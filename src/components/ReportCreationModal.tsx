@@ -1,0 +1,968 @@
+import { Ionicons } from '@expo/vector-icons';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { File } from 'expo-file-system';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import ViewShot, {
+  captureRef,
+  type ViewShotRef,
+} from 'react-native-view-shot';
+import {
+  loadReporterIdentity,
+  ReporterIdentity,
+  saveReporterIdentity,
+} from '../services/reporterIdentity';
+import { selectLocationError, selectPermissionState, useCivicStore } from '../store/useCivicStore';
+import { ThemeColors } from '../theme/colors';
+import {
+  Coordinates,
+  CivicReport,
+  LocationPermissionState,
+  ReportCategory,
+} from '../types/civic';
+import { formatWatermark } from '../utils/watermark';
+import { saveWatermarkedPhoto } from '../services/documentVault';
+
+interface ReportCreationModalProps {
+  visible: boolean;
+  theme: ThemeColors;
+  refreshCurrentLocation: () => Promise<Coordinates | null>;
+  onClose: () => void;
+  onSave: (report: CivicReport) => void;
+}
+
+interface AccessIssue {
+  permission: 'camera' | 'location';
+  canAskAgain: boolean;
+  message: string;
+}
+
+const CATEGORY_OPTIONS: { value: ReportCategory; label: string }[] = [
+  { value: 'road_damage', label: 'Kerusakan jalan' },
+  { value: 'flooding', label: 'Banjir' },
+  { value: 'broken_bridge', label: 'Jembatan rusak' },
+  { value: 'fallen_tree', label: 'Pohon tumbang' },
+  { value: 'streetlight_out', label: 'Penerangan' },
+  { value: 'drainage_clog', label: 'Drainase' },
+];
+
+const CATEGORY_TITLES: Record<ReportCategory, string> = {
+  road_damage: 'Kerusakan Jalan',
+  flooding: 'Banjir',
+  broken_bridge: 'Jembatan Rusak',
+  fallen_tree: 'Pohon Tumbang',
+  streetlight_out: 'Lampu Jalan',
+  drainage_clog: 'Drainase Tersumbat',
+};
+
+function createReportId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function removeTemporaryPhoto(uri: string | null): void {
+  if (!uri || !uri.startsWith('file://')) {
+    return;
+  }
+  try {
+    const file = new File(uri);
+    if (file.exists) {
+      file.delete();
+    }
+  } catch {
+    console.error('Unable to remove a temporary report photo.');
+  }
+}
+
+function permissionStateIsBlocked(state: LocationPermissionState): boolean {
+  return state === 'blocked';
+}
+
+export const ReportCreationModal = React.memo(function ReportCreationModal({
+  visible,
+  theme,
+  refreshCurrentLocation,
+  onClose,
+  onSave,
+}: ReportCreationModalProps) {
+  const [, requestCameraPermission, getCameraPermission] =
+    useCameraPermissions();
+  const locationPermissionState = useCivicStore(selectPermissionState);
+  const locationError = useCivicStore(selectLocationError);
+  const cameraRef = useRef<CameraView | null>(null);
+  const viewShotRef = useRef<ViewShotRef | null>(null);
+  const draftPhotoUriRef = useRef<string | null>(null);
+  const flowActiveRef = useRef(false);
+  const prepareFlowRef = useRef<
+    (isActive: () => boolean) => Promise<void>
+  >(async () => undefined);
+  const identityEditedRef = useRef(false);
+  const [isPreparing, setIsPreparing] = useState(false);
+  const [isCameraReady, setIsCameraReady] = useState(false);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [isImageLoaded, setIsImageLoaded] = useState(false);
+  const [isIdentityLoading, setIsIdentityLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [screen, setScreen] = useState<'camera' | 'form'>('camera');
+  const [accessIssue, setAccessIssue] = useState<AccessIssue | null>(null);
+  const [flowError, setFlowError] = useState<string | null>(null);
+  const [identityError, setIdentityError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoDimensions, setPhotoDimensions] = useState({
+    width: 4,
+    height: 3,
+  });
+  const [capturedAt, setCapturedAt] = useState<Date | null>(null);
+  const [category, setCategory] = useState<ReportCategory>('road_damage');
+  const [description, setDescription] = useState('');
+  const [reporterName, setReporterName] = useState('');
+  const [reporterPhone, setReporterPhone] = useState('');
+
+  const setDraftPhotoUri = useCallback((uri: string | null) => {
+    draftPhotoUriRef.current = uri;
+    setPhotoUri(uri);
+  }, []);
+
+  const prepareCameraAndLocation = useCallback(
+    async (isActive: () => boolean) => {
+      setIsPreparing(true);
+      setAccessIssue(null);
+      setFlowError(null);
+
+      try {
+        let permission = await getCameraPermission();
+        if (!isActive()) {
+          return;
+        }
+
+        if (!permission.granted && permission.canAskAgain) {
+          permission = await requestCameraPermission();
+          if (!isActive()) {
+            return;
+          }
+        }
+
+        if (!permission.granted) {
+          setAccessIssue({
+            permission: 'camera',
+            canAskAgain: permission.canAskAgain,
+            message: permission.canAskAgain
+              ? 'Izin kamera diperlukan untuk mengambil foto laporan.'
+              : 'Izin kamera diblokir. Aktifkan kamera melalui Pengaturan perangkat.',
+          });
+          return;
+        }
+
+        const currentCoordinates = await refreshCurrentLocation();
+        if (!isActive()) {
+          return;
+        }
+
+        if (!currentCoordinates) {
+          const storeState = useCivicStore.getState();
+          const blocked = permissionStateIsBlocked(storeState.permissionState);
+          setAccessIssue({
+            permission: 'location',
+            canAskAgain: !blocked,
+            message:
+              storeState.locationError ??
+              'Lokasi GPS diperlukan untuk memberi watermark pada foto laporan.',
+          });
+          return;
+        }
+
+        setCoordinates(currentCoordinates);
+        setIsCameraReady(false);
+      } catch {
+        if (isActive()) {
+          setFlowError(
+            'Kamera atau lokasi tidak dapat disiapkan. Periksa izin dan coba lagi.'
+          );
+        }
+      } finally {
+        if (isActive()) {
+          setIsPreparing(false);
+        }
+      }
+    },
+    [getCameraPermission, refreshCurrentLocation, requestCameraPermission]
+  );
+
+  prepareFlowRef.current = prepareCameraAndLocation;
+
+  useEffect(() => {
+    if (!visible) {
+      return;
+    }
+
+    let isActive = true;
+    flowActiveRef.current = true;
+    setScreen('camera');
+    setCoordinates(null);
+    setPhotoUri(null);
+    draftPhotoUriRef.current = null;
+    setCapturedAt(null);
+    setAccessIssue(null);
+    setFlowError(null);
+    setSaveError(null);
+    setIsCameraReady(false);
+    void prepareFlowRef.current(() => isActive);
+
+    return () => {
+      isActive = false;
+      flowActiveRef.current = false;
+      cameraRef.current = null;
+    };
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) {
+      return;
+    }
+
+    let isActive = true;
+    identityEditedRef.current = false;
+    setIdentityError(null);
+    setIsIdentityLoading(true);
+
+    void loadReporterIdentity()
+      .then((identity) => {
+        if (isActive && identity && !identityEditedRef.current) {
+          setReporterName(identity.name);
+          setReporterPhone(identity.phone);
+        }
+      })
+      .catch(() => {
+        if (isActive) {
+          setIdentityError(
+            'Identitas tersimpan tidak dapat dibaca. Periksa atau isi ulang data pelapor.'
+          );
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setIsIdentityLoading(false);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [visible]);
+
+  useEffect(
+    () => () => {
+      removeTemporaryPhoto(draftPhotoUriRef.current);
+      draftPhotoUriRef.current = null;
+    },
+    []
+  );
+
+  const handleRetryPermissions = useCallback(() => {
+    setAccessIssue(null);
+    void prepareCameraAndLocation(() => flowActiveRef.current);
+  }, [prepareCameraAndLocation]);
+
+  const handleOpenSettings = useCallback(async () => {
+    try {
+      await Linking.openSettings();
+    } catch {
+      setFlowError(
+        'Pengaturan perangkat tidak dapat dibuka. Buka Pengaturan secara manual.'
+      );
+    }
+  }, []);
+
+  const handleCameraReady = useCallback(() => {
+    setIsCameraReady(true);
+  }, []);
+
+  const handleCameraMountError = useCallback(() => {
+    setFlowError(
+      'Kamera perangkat tidak dapat dimulai. Tutup aplikasi kamera lain lalu coba lagi.'
+    );
+  }, []);
+
+  const handleTakePhoto = useCallback(async () => {
+    if (!cameraRef.current || !isCameraReady || isCapturing || !coordinates) {
+      return;
+    }
+
+    setIsCapturing(true);
+    setFlowError(null);
+    try {
+      const timestamp = new Date();
+      const picture = await cameraRef.current.takePictureAsync({
+        quality: 0.95,
+        exif: false,
+      });
+      draftPhotoUriRef.current = picture.uri;
+      setPhotoUri(picture.uri);
+      setCapturedAt(timestamp);
+      setPhotoDimensions({ width: picture.width, height: picture.height });
+      setIsImageLoaded(false);
+      setScreen('form');
+    } catch {
+      setFlowError('Foto gagal diambil. Pastikan kamera siap lalu coba lagi.');
+    } finally {
+      setIsCapturing(false);
+    }
+  }, [coordinates, isCameraReady, isCapturing]);
+
+  const handleImageLoaded = useCallback(() => {
+    setIsImageLoaded(true);
+  }, []);
+
+  const handleImageError = useCallback(() => {
+    setIsImageLoaded(false);
+    setSaveError('Foto tidak dapat ditampilkan. Ambil foto kembali.');
+  }, []);
+
+  const handleReporterNameChange = useCallback((value: string) => {
+    identityEditedRef.current = true;
+    setReporterName(value);
+  }, []);
+
+  const handleReporterPhoneChange = useCallback((value: string) => {
+    identityEditedRef.current = true;
+    setReporterPhone(value);
+  }, []);
+
+  const handleClose = useCallback(() => {
+    if (isSaving) {
+      return;
+    }
+    removeTemporaryPhoto(draftPhotoUriRef.current);
+    draftPhotoUriRef.current = null;
+    setPhotoUri(null);
+    onClose();
+  }, [isSaving, onClose]);
+
+  const handleSaveReport = useCallback(async () => {
+    if (
+      !photoUri ||
+      !coordinates ||
+      !capturedAt ||
+      !viewShotRef.current ||
+      !isImageLoaded
+    ) {
+      setSaveError('Pastikan foto dan watermark sudah siap sebelum menyimpan.');
+      return;
+    }
+
+    const trimmedDescription = description.trim();
+    const identity: ReporterIdentity = {
+      name: reporterName.trim(),
+      phone: reporterPhone.trim(),
+    };
+    if (!trimmedDescription) {
+      setSaveError('Tambahkan deskripsi laporan.');
+      return;
+    }
+    if (!identity.name || !/^[+0-9()\s-]{8,24}$/.test(identity.phone)) {
+      setSaveError('Isi nama dan nomor HP yang valid.');
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveError(null);
+    let temporaryWatermarkedUri: string | null = null;
+    try {
+      await saveReporterIdentity(identity);
+      const reportId = createReportId();
+      temporaryWatermarkedUri = await captureRef(viewShotRef.current, {
+        format: 'jpg',
+        quality: 0.92,
+        result: 'tmpfile',
+        fileName: reportId,
+      });
+      const savedPhotoUri = await saveWatermarkedPhoto(
+        temporaryWatermarkedUri,
+        reportId
+      );
+      temporaryWatermarkedUri = null;
+
+      const report: CivicReport = {
+        id: reportId,
+        title: CATEGORY_TITLES[category],
+        description: trimmedDescription,
+        category,
+        severity: 'low',
+        status: 'pending',
+        coordinate: coordinates,
+        address: `${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`,
+        reportedAt: capturedAt.toISOString(),
+        reporterName: identity.name,
+        upvotes: 0,
+        photoUri: savedPhotoUri,
+      };
+
+      removeTemporaryPhoto(photoUri);
+      setDraftPhotoUri(null);
+      onSave(report);
+    } catch (error) {
+      console.error('Unable to save the report or watermarked photo.', error);
+      setSaveError(
+        'Laporan atau foto gagal disimpan. Periksa ruang penyimpanan dan coba lagi.'
+      );
+    } finally {
+      removeTemporaryPhoto(temporaryWatermarkedUri);
+      setIsSaving(false);
+    }
+  }, [
+    capturedAt,
+    category,
+    coordinates,
+    description,
+    isImageLoaded,
+    onSave,
+    photoUri,
+    reporterName,
+    reporterPhone,
+    setDraftPhotoUri,
+  ]);
+
+  const watermark = useMemo(
+    () =>
+      coordinates && capturedAt
+        ? formatWatermark(coordinates, capturedAt.getTime())
+        : null,
+    [capturedAt, coordinates]
+  );
+  const canOpenSettings =
+    accessIssue !== null &&
+    ((accessIssue.permission === 'camera' && !accessIssue.canAskAgain) ||
+      (accessIssue.permission === 'location' &&
+        permissionStateIsBlocked(locationPermissionState)));
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      onRequestClose={handleClose}
+      testID="report-creation-modal"
+    >
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
+        <View
+          style={[
+            styles.header,
+            { backgroundColor: theme.surface, borderBottomColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.title, { color: theme.text }]}>
+            {screen === 'camera' ? 'Foto Laporan' : 'Buat Laporan'}
+          </Text>
+          <Pressable
+            testID="close-report-modal-button"
+            onPress={handleClose}
+            disabled={isSaving}
+            style={styles.iconButton}
+            accessibilityRole="button"
+            accessibilityLabel="Tutup form laporan"
+            accessibilityState={{ disabled: isSaving }}
+          >
+            <Ionicons name="close" size={22} color={theme.text} />
+          </Pressable>
+        </View>
+
+        {screen === 'camera' ? (
+          <View style={styles.cameraScreen}>
+            {isPreparing ? (
+              <View
+                testID="report-camera-loading"
+                style={[
+                  styles.permissionPanel,
+                  { backgroundColor: theme.surface, borderColor: theme.border },
+                ]}
+              >
+                <ActivityIndicator color={theme.accent} />
+                <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
+                  Memeriksa izin kamera dan mengambil lokasi GPS...
+                </Text>
+              </View>
+            ) : accessIssue ? (
+              <View
+                testID="report-permission-error"
+                style={[
+                  styles.permissionPanel,
+                  { backgroundColor: theme.surface, borderColor: theme.border },
+                ]}
+              >
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={28}
+                  color={theme.dangerText}
+                />
+                <Text style={[styles.bodyText, { color: theme.text }]}>
+                  {accessIssue.message}
+                </Text>
+                {canOpenSettings ? (
+                  <Pressable
+                    testID={`open-${accessIssue.permission}-settings-button`}
+                    onPress={() => void handleOpenSettings()}
+                    style={[
+                      styles.primaryButton,
+                      { backgroundColor: theme.accent },
+                    ]}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.primaryButtonText}>
+                      Buka Pengaturan
+                    </Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  testID="retry-report-permissions-button"
+                  onPress={handleRetryPermissions}
+                  style={[
+                    styles.secondaryButton,
+                    { borderColor: theme.border },
+                  ]}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
+                    Coba Lagi
+                  </Text>
+                </Pressable>
+              </View>
+            ) : flowError ? (
+              <View
+                testID="report-camera-error"
+                style={[
+                  styles.permissionPanel,
+                  { backgroundColor: theme.surface, borderColor: theme.border },
+                ]}
+              >
+                <Text style={[styles.bodyText, { color: theme.dangerText }]}>
+                  {flowError}
+                </Text>
+                <Pressable
+                  testID="retry-report-permissions-button"
+                  onPress={handleRetryPermissions}
+                  style={[
+                    styles.primaryButton,
+                    { backgroundColor: theme.accent },
+                  ]}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.primaryButtonText}>Coba Lagi</Text>
+                </Pressable>
+              </View>
+            ) : coordinates ? (
+              <>
+                <View style={styles.cameraFrame}>
+                  <CameraView
+                    ref={cameraRef}
+                    style={StyleSheet.absoluteFill}
+                    facing="back"
+                    mode="picture"
+                    onCameraReady={handleCameraReady}
+                    onMountError={handleCameraMountError}
+                  />
+                </View>
+                <Text
+                  testID="report-camera-location"
+                  style={[styles.locationText, { color: theme.textSecondary }]}
+                >
+                  Lokasi GPS: {coordinates.latitude.toFixed(6)},{' '}
+                  {coordinates.longitude.toFixed(6)}
+                </Text>
+                {flowError ? (
+                  <Text style={[styles.errorText, { color: theme.dangerText }]}>
+                    {flowError}
+                  </Text>
+                ) : null}
+                <Pressable
+                  testID="take-report-photo-button"
+                  onPress={handleTakePhoto}
+                  disabled={!isCameraReady || isCapturing}
+                  style={[
+                    styles.primaryButton,
+                    { backgroundColor: theme.accent },
+                    (!isCameraReady || isCapturing) && styles.disabledButton,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    disabled: !isCameraReady || isCapturing,
+                  }}
+                >
+                  {isCapturing ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.primaryButtonText}>Ambil Foto</Text>
+                  )}
+                </Pressable>
+              </>
+            ) : null}
+            {locationError && accessIssue?.permission === 'location' ? (
+              <Text style={[styles.errorText, { color: theme.dangerText }]}>
+                {locationError}
+              </Text>
+            ) : null}
+          </View>
+        ) : (
+          <ScrollView
+            testID="report-form-scroll"
+            contentContainerStyle={styles.formContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {photoUri && coordinates && capturedAt && watermark ? (
+              <ViewShot
+                ref={viewShotRef}
+                style={[
+                  styles.photoFrame,
+                  {
+                    aspectRatio: photoDimensions.width / photoDimensions.height,
+                  },
+                ]}
+              >
+                <Image
+                  testID="captured-report-photo"
+                  source={{ uri: photoUri }}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="contain"
+                  onLoad={handleImageLoaded}
+                  onError={handleImageError}
+                />
+                <View
+                  testID="watermark-overlay"
+                  style={styles.watermarkOverlay}
+                  pointerEvents="none"
+                >
+                  <Text style={styles.watermarkText}>{watermark}</Text>
+                </View>
+              </ViewShot>
+            ) : null}
+            {!isImageLoaded && photoUri ? (
+              <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
+                Menyiapkan foto...
+              </Text>
+            ) : null}
+
+            <Text style={[styles.fieldLabel, { color: theme.text }]}>
+              Kategori
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.categoryRow}
+            >
+              {CATEGORY_OPTIONS.map((option) => {
+                const selected = category === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    testID={`report-category-${option.value}`}
+                    onPress={() => setCategory(option.value)}
+                    style={[
+                      styles.categoryChip,
+                      {
+                        backgroundColor: selected
+                          ? theme.accentSoft
+                          : theme.surface,
+                        borderColor: selected ? theme.accent : theme.border,
+                      },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryChipText,
+                        { color: selected ? theme.accentText : theme.text },
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <Text style={[styles.fieldLabel, { color: theme.text }]}>
+              Deskripsi
+            </Text>
+            <TextInput
+              testID="report-description-input"
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Jelaskan kondisi dan dampaknya"
+              placeholderTextColor={theme.textMuted}
+              multiline
+              maxLength={500}
+              textAlignVertical="top"
+              style={[
+                styles.textInput,
+                styles.descriptionInput,
+                {
+                  color: theme.text,
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
+                },
+              ]}
+            />
+
+            <Text style={[styles.fieldLabel, { color: theme.text }]}>
+              Lokasi GPS
+            </Text>
+            <Text
+              testID="report-form-location"
+              style={[styles.locationText, { color: theme.textSecondary }]}
+            >
+              {coordinates
+                ? `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)}`
+                : 'Lokasi tidak tersedia'}
+            </Text>
+
+            <Text style={[styles.fieldLabel, { color: theme.text }]}>
+              Identitas Pelapor
+            </Text>
+            {isIdentityLoading ? (
+              <View testID="report-identity-skeleton" style={styles.skeletonRow}>
+                <ActivityIndicator color={theme.accent} />
+                <Text style={[styles.bodyText, { color: theme.textMuted }]}>
+                  Memuat identitas tersimpan...
+                </Text>
+              </View>
+            ) : null}
+            <TextInput
+              testID="reporter-name-input"
+              value={reporterName}
+              onChangeText={handleReporterNameChange}
+              placeholder="Nama"
+              placeholderTextColor={theme.textMuted}
+              maxLength={80}
+              style={[
+                styles.textInput,
+                {
+                  color: theme.text,
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
+                },
+              ]}
+            />
+            <TextInput
+              testID="reporter-phone-input"
+              value={reporterPhone}
+              onChangeText={handleReporterPhoneChange}
+              placeholder="Nomor HP"
+              placeholderTextColor={theme.textMuted}
+              keyboardType="phone-pad"
+              maxLength={24}
+              style={[
+                styles.textInput,
+                {
+                  color: theme.text,
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
+                },
+              ]}
+            />
+            {identityError ? (
+              <Text style={[styles.errorText, { color: theme.dangerText }]}>
+                {identityError}
+              </Text>
+            ) : null}
+            {saveError ? (
+              <Text testID="report-save-error" style={[styles.errorText, { color: theme.dangerText }]}>
+                {saveError}
+              </Text>
+            ) : null}
+
+            <Pressable
+              testID="save-report-button"
+              onPress={() => void handleSaveReport()}
+              disabled={isSaving || !isImageLoaded}
+              style={[
+                styles.primaryButton,
+                { backgroundColor: theme.accent },
+                (isSaving || !isImageLoaded) && styles.disabledButton,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: isSaving || !isImageLoaded,
+              }}
+            >
+              {isSaving ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.primaryButtonText}>Simpan Laporan</Text>
+              )}
+            </Pressable>
+          </ScrollView>
+        )}
+      </View>
+    </Modal>
+  );
+});
+
+
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  header: {
+    minHeight: 56,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  iconButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraScreen: {
+    flex: 1,
+    padding: 16,
+    justifyContent: 'center',
+    gap: 14,
+  },
+  cameraFrame: {
+    height: '68%',
+    minHeight: 260,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#090D17',
+  },
+  permissionPanel: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 20,
+    gap: 14,
+  },
+  bodyText: {
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
+  locationText: {
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  errorText: {
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  primaryButton: {
+    minHeight: 48,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  secondaryButton: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  secondaryButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  disabledButton: {
+    opacity: 0.55,
+  },
+  formContent: {
+    padding: 16,
+    paddingBottom: 30,
+    gap: 10,
+  },
+  photoFrame: {
+    width: '100%',
+    maxHeight: 300,
+    overflow: 'hidden',
+    borderRadius: 12,
+    backgroundColor: '#090D17',
+  },
+  watermarkOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+  },
+  watermarkText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  fieldLabel: {
+    marginTop: 6,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  categoryRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  categoryChip: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 999,
+  },
+  categoryChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  textInput: {
+    minHeight: 46,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderRadius: 10,
+    fontSize: 14,
+  },
+  descriptionInput: {
+    minHeight: 88,
+  },
+  skeletonRow: {
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+});

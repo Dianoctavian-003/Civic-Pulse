@@ -2,6 +2,10 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
+jest.mock('../src/services/documentVault', () => ({
+  listVaultPhotos: jest.fn().mockResolvedValue([]),
+}));
+
 import {
   act,
   fireEvent,
@@ -142,6 +146,7 @@ const resetStore = () => {
     },
     locationError: null,
     reports: INITIAL_CIVIC_REPORTS,
+    userReports: [],
     disasterZones: INITIAL_DISASTER_ZONES,
     selectedReportId: null,
     activeCategoryFilter: 'all',
@@ -439,6 +444,27 @@ describe('Civic Pulse Integration Tests', () => {
     });
     expect(useCivicStore.getState().permissionState).toBe('denied');
     expect(useCivicStore.getState().isTracking).toBe(false);
+  });
+
+  it('does not request location again when permission is permanently blocked', async () => {
+    mockedLocation.getForegroundPermissionsAsync.mockResolvedValue({
+      granted: false,
+      canAskAgain: false,
+      expires: 'never',
+      status: Location.PermissionStatus.DENIED,
+    });
+
+    await render(<App />);
+    await fireEvent.press(screen.getByTestId('tracking-toggle-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-error-banner')).toBeTruthy();
+    });
+    expect(useCivicStore.getState().permissionState).toBe('blocked');
+    expect(mockedLocation.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+    expect(screen.getByTestId('location-error-banner')).toHaveTextContent(
+      /diblokir/
+    );
   });
 
   it('seeds simulated nearby scenario with badge and exits simulation when real GPS starts', async () => {

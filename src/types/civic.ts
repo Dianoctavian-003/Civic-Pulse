@@ -51,7 +51,7 @@ export interface CivicReport {
   reportedAt: string;
   reporterName: string;
   upvotes: number;
-  photoUri?: string; // Reserved for Pertemuan 10 Scoped Storage
+  photoUri?: string;
 }
 
 export interface ReportWithDistance extends CivicReport {

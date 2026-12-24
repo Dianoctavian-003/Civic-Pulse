@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { listVaultPhotos } from '../services/documentVault';
 import {
   buildSimulatedScenarioAround,
   INITIAL_CIVIC_REPORTS,
@@ -15,8 +16,102 @@ import {
   LocationPermissionState,
   LocationTelemetry,
   ReportCategory,
+  ReportSeverity,
+  ReportStatus,
 } from '../types/civic';
 import { computeAdaptiveTrackingProfile } from '../utils/spatial';
+
+type PersistedUserReport = Omit<CivicReport, 'reporterName'>;
+
+interface PersistedCivicState {
+  themePreference?: ThemePreference;
+  userReports?: unknown;
+}
+
+const REPORT_CATEGORIES: readonly ReportCategory[] = [
+  'road_damage',
+  'flooding',
+  'broken_bridge',
+  'fallen_tree',
+  'streetlight_out',
+  'drainage_clog',
+];
+const REPORT_SEVERITIES: readonly ReportSeverity[] = [
+  'low',
+  'medium',
+  'high',
+  'critical',
+];
+const REPORT_STATUSES: readonly ReportStatus[] = [
+  'pending',
+  'verified',
+  'in_progress',
+  'resolved',
+];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isOneOf<T extends string>(
+  value: unknown,
+  options: readonly T[]
+): value is T {
+  return options.some((option) => option === value);
+}
+
+function parsePersistedUserReport(value: unknown): PersistedUserReport | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.title !== 'string' ||
+    typeof value.description !== 'string' ||
+    !isOneOf(value.category, REPORT_CATEGORIES) ||
+    !isOneOf(value.severity, REPORT_SEVERITIES) ||
+    !isOneOf(value.status, REPORT_STATUSES) ||
+    !isRecord(value.coordinate) ||
+    typeof value.coordinate.latitude !== 'number' ||
+    !Number.isFinite(value.coordinate.latitude) ||
+    value.coordinate.latitude < -90 ||
+    value.coordinate.latitude > 90 ||
+    typeof value.coordinate.longitude !== 'number' ||
+    !Number.isFinite(value.coordinate.longitude) ||
+    value.coordinate.longitude < -180 ||
+    value.coordinate.longitude > 180 ||
+    typeof value.address !== 'string' ||
+    typeof value.reportedAt !== 'string' ||
+    !Number.isFinite(Date.parse(value.reportedAt)) ||
+    typeof value.upvotes !== 'number' ||
+    !Number.isFinite(value.upvotes) ||
+    value.upvotes < 0 ||
+    (value.photoUri !== undefined &&
+      (typeof value.photoUri !== 'string' ||
+        !value.photoUri.startsWith('file://')))
+  ) {
+    return null;
+  }
+
+  return {
+    id: value.id,
+    title: value.title,
+    description: value.description,
+    category: value.category,
+    severity: value.severity,
+    status: value.status,
+    coordinate: {
+      latitude: value.coordinate.latitude,
+      longitude: value.coordinate.longitude,
+    },
+    address: value.address,
+    reportedAt: value.reportedAt,
+    upvotes: value.upvotes,
+    photoUri: value.photoUri,
+  };
+}
+
+function isThemePreference(value: unknown): value is ThemePreference {
+  return value === 'system' || value === 'light' || value === 'dark';
+}
 
 export interface CivicState {
   // Spatial & LBS Telemetry State
@@ -29,6 +124,7 @@ export interface CivicState {
 
   // Domain Data State (Single Source of Truth)
   reports: CivicReport[];
+  userReports: CivicReport[];
   disasterZones: DisasterZone[];
   selectedReportId: string | null;
   activeCategoryFilter: ReportCategory | 'all';
@@ -42,6 +138,9 @@ export interface CivicState {
   setTrackingActive: (isTracking: boolean) => void;
   setLocationError: (error: string | null) => void;
   toggleEmergencyMode: () => void;
+  addReport: (report: CivicReport) => void;
+  removeReportPhoto: (photoUri: string) => void;
+  reconcileVaultPhotos: (photoUris: readonly string[]) => void;
   selectReport: (reportId: string | null) => void;
   setCategoryFilter: (category: ReportCategory | 'all') => void;
   upvoteReport: (reportId: string) => void;
@@ -66,6 +165,7 @@ export const useCivicStore = create<CivicState>()(
       locationError: null,
 
       reports: INITIAL_CIVIC_REPORTS,
+      userReports: [],
       disasterZones: INITIAL_DISASTER_ZONES,
       selectedReportId: null,
       activeCategoryFilter: 'all',
@@ -102,6 +202,46 @@ export const useCivicStore = create<CivicState>()(
           };
         }),
 
+      addReport: (report) =>
+        set((state) => ({
+          reports: [report, ...state.reports],
+          userReports: [report, ...state.userReports],
+          isSimulated: false,
+        })),
+
+      removeReportPhoto: (photoUri) =>
+        set((state) => ({
+          reports: state.reports.map((report) =>
+            report.photoUri === photoUri
+              ? { ...report, photoUri: undefined }
+              : report
+          ),
+          userReports: state.userReports.map((report) =>
+            report.photoUri === photoUri
+              ? { ...report, photoUri: undefined }
+              : report
+          ),
+        })),
+
+      reconcileVaultPhotos: (photoUris) =>
+        set((state) => {
+          const availablePhotoUris = new Set(photoUris);
+          const reconcile = (report: CivicReport) =>
+            report.photoUri && !availablePhotoUris.has(report.photoUri)
+              ? { ...report, photoUri: undefined }
+              : report;
+          const userReportIds = new Set(
+            state.userReports.map((report) => report.id)
+          );
+
+          return {
+            userReports: state.userReports.map(reconcile),
+            reports: state.reports.map((report) =>
+              userReportIds.has(report.id) ? reconcile(report) : report
+            ),
+          };
+        }),
+
       selectReport: (selectedReportId) => set({ selectedReportId }),
 
       setCategoryFilter: (activeCategoryFilter) =>
@@ -110,6 +250,11 @@ export const useCivicStore = create<CivicState>()(
       upvoteReport: (reportId) =>
         set((state) => ({
           reports: state.reports.map((report) =>
+            report.id === reportId
+              ? { ...report, upvotes: report.upvotes + 1 }
+              : report
+          ),
+          userReports: state.userReports.map((report) =>
             report.id === reportId
               ? { ...report, upvotes: report.upvotes + 1 }
               : report
@@ -133,7 +278,7 @@ export const useCivicStore = create<CivicState>()(
             return state;
           }
           return {
-            reports: INITIAL_CIVIC_REPORTS,
+            reports: [...state.userReports, ...INITIAL_CIVIC_REPORTS],
             disasterZones: INITIAL_DISASTER_ZONES,
             selectedReportId: null,
             isSimulated: false,
@@ -150,23 +295,90 @@ export const useCivicStore = create<CivicState>()(
       setHasHydrated: (hasHydrated) => set({ hasHydrated }),
 
       resetDemoData: () =>
-        set({
-          reports: INITIAL_CIVIC_REPORTS,
+        set((state) => ({
+          reports: [...state.userReports, ...INITIAL_CIVIC_REPORTS],
           disasterZones: INITIAL_DISASTER_ZONES,
           selectedReportId: null,
           activeCategoryFilter: 'all',
           isSimulated: false,
-        }),
+        })),
     }),
     {
       name: 'civic-pulse-store',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (state) => ({ themePreference: state.themePreference }),
+      partialize: (state): PersistedCivicState => ({
+        themePreference: state.themePreference,
+        userReports: state.userReports.map(
+          ({
+            id,
+            title,
+            description,
+            category,
+            severity,
+            status,
+            coordinate,
+            address,
+            reportedAt,
+            upvotes,
+            photoUri,
+          }) => ({
+            id,
+            title,
+            description,
+            category,
+            severity,
+            status,
+            coordinate,
+            address,
+            reportedAt,
+            upvotes,
+            photoUri,
+          })
+        ),
+      }),
+      merge: (persistedState, currentState) => {
+        const persisted = isRecord(persistedState) ? persistedState : {};
+        const userReports = Array.isArray(persisted.userReports)
+          ? persisted.userReports
+              .map(parsePersistedUserReport)
+              .filter(
+                (report): report is PersistedUserReport => report !== null
+              )
+              .map((report) => ({ ...report, reporterName: 'Pelapor' }))
+          : [];
+
+        return {
+          ...currentState,
+          themePreference: isThemePreference(persisted.themePreference)
+            ? persisted.themePreference
+            : currentState.themePreference,
+          userReports,
+          reports: [...userReports, ...INITIAL_CIVIC_REPORTS],
+        };
+      },
       onRehydrateStorage: () => (state, error) => {
         if (error) {
-          console.error('Unable to restore Civic Pulse preferences.', error);
+          console.error('Unable to restore Civic Pulse data.', error);
+          state?.setHasHydrated(true);
+          return;
         }
-        state?.setHasHydrated(true);
+        if (!state) {
+          return;
+        }
+
+        void listVaultPhotos()
+          .then((photos) => {
+            state.reconcileVaultPhotos(photos.map((photo) => photo.uri));
+          })
+          .catch((reconcileError) => {
+            console.error(
+              'Unable to reconcile persisted reports with the Document Vault.',
+              reconcileError
+            );
+          })
+          .finally(() => {
+            state.setHasHydrated(true);
+          });
       },
     }
   )
@@ -180,6 +392,7 @@ export const selectIsEmergencyMode = (state: CivicState) => state.isEmergencyMod
 export const selectTrackingConfig = (state: CivicState) => state.trackingConfig;
 export const selectLocationError = (state: CivicState) => state.locationError;
 export const selectReports = (state: CivicState) => state.reports;
+export const selectUserReports = (state: CivicState) => state.userReports;
 export const selectDisasterZones = (state: CivicState) => state.disasterZones;
 export const selectSelectedReportId = (state: CivicState) => state.selectedReportId;
 export const selectActiveCategoryFilter = (state: CivicState) =>

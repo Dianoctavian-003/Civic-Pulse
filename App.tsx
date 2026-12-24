@@ -13,8 +13,10 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CategoryFilterBar } from './src/components/CategoryFilterBar';
 import { CivicMapSection } from './src/components/CivicMapSection';
+import { DocumentVaultModal } from './src/components/DocumentVaultModal';
 import { GeofenceBanner } from './src/components/GeofenceBanner';
 import { ReportCard } from './src/components/ReportCard';
+import { ReportCreationModal } from './src/components/ReportCreationModal';
 import { DEFAULT_MAP_CENTER } from './src/data/mockCivicData';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
 import {
@@ -33,7 +35,7 @@ import {
   useCivicStore,
 } from './src/store/useCivicStore';
 import { resolveThemeColors } from './src/theme/colors';
-import { ReportWithDistance } from './src/types/civic';
+import { CivicReport, ReportWithDistance } from './src/types/civic';
 import {
   enrichAndSortReportsByDistance,
   evaluateDisasterGeofences,
@@ -80,9 +82,17 @@ function CivicPulseScreen() {
     (state) => state.seedSimulatedDataNearUser
   );
   const resetDemoData = useCivicStore((state) => state.resetDemoData);
+  const addReport = useCivicStore((state) => state.addReport);
+  const removeReportPhoto = useCivicStore((state) => state.removeReportPhoto);
 
-  const { startTracking, stopTracking } = useLocationTracking();
+  const {
+    startTracking,
+    stopTracking,
+    refreshCurrentLocation,
+  } = useLocationTracking();
   const [searchQuery, setSearchQuery] = useState('');
+  const [isReportModalVisible, setIsReportModalVisible] = useState(false);
+  const [isVaultModalVisible, setIsVaultModalVisible] = useState(false);
   const [isResetActive, setIsResetActive] = useState(false);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -182,6 +192,40 @@ function CivicPulseScreen() {
   const handleSearchQueryChange = useCallback((query: string) => {
     setSearchQuery(query);
   }, []);
+
+  const handleOpenReportModal = useCallback(() => {
+    setIsReportModalVisible(true);
+  }, []);
+
+  const handleOpenVaultModal = useCallback(() => {
+    setIsVaultModalVisible(true);
+  }, []);
+
+  const handleCloseReportModal = useCallback(() => {
+    setIsReportModalVisible(false);
+  }, []);
+
+  const handleCloseVaultModal = useCallback(() => {
+    setIsVaultModalVisible(false);
+  }, []);
+
+  const handleSaveReport = useCallback(
+    (report: CivicReport) => {
+      addReport(report);
+      setCategoryFilter('all');
+      setSearchQuery('');
+      selectReport(report.id);
+      setIsReportModalVisible(false);
+    },
+    [addReport, selectReport, setCategoryFilter]
+  );
+
+  const handlePhotoDeleted = useCallback(
+    (photoUri: string) => {
+      removeReportPhoto(photoUri);
+    },
+    [removeReportPhoto]
+  );
 
   const handleClearSelection = useCallback(() => {
     selectReport(null);
@@ -342,6 +386,46 @@ function CivicPulseScreen() {
               ]}
             >
               Reset
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.reportActionsRow}>
+          <Pressable
+            testID="create-report-button"
+            onPress={handleOpenReportModal}
+            style={({ pressed }) => [
+              styles.reportActionButton,
+              { backgroundColor: theme.accent, borderColor: theme.accent },
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Buat laporan dengan foto"
+          >
+            <Ionicons name="camera-outline" size={18} color="#FFFFFF" />
+            <Text style={styles.reportActionText}>Buat Laporan</Text>
+          </Pressable>
+          <Pressable
+            testID="open-document-vault-button"
+            onPress={handleOpenVaultModal}
+            style={({ pressed }) => [
+              styles.reportActionButton,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+              },
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Buka Document Vault"
+          >
+            <Ionicons
+              name="folder-open-outline"
+              size={18}
+              color={theme.accent}
+            />
+            <Text style={[styles.reportActionText, { color: theme.text }]}>
+              Document Vault
             </Text>
           </Pressable>
         </View>
@@ -535,6 +619,8 @@ function CivicPulseScreen() {
       filteredReports,
       geofenceAlerts,
       handleClearSelection,
+      handleOpenReportModal,
+      handleOpenVaultModal,
       handleReset,
       handleSearchQueryChange,
       handleSimulateNearby,
@@ -678,6 +764,19 @@ function CivicPulseScreen() {
         initialNumToRender={10}
         showsVerticalScrollIndicator={false}
       />
+      <ReportCreationModal
+        visible={isReportModalVisible}
+        theme={theme}
+        refreshCurrentLocation={refreshCurrentLocation}
+        onClose={handleCloseReportModal}
+        onSave={handleSaveReport}
+      />
+      <DocumentVaultModal
+        visible={isVaultModalVisible}
+        theme={theme}
+        onClose={handleCloseVaultModal}
+        onPhotoDeleted={handlePhotoDeleted}
+      />
     </SafeAreaView>
   );
 }
@@ -764,6 +863,28 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
     paddingHorizontal: 16,
     gap: 8,
+  },
+  reportActionsRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    marginTop: 8,
+    gap: 8,
+  },
+  reportActionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    minHeight: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    gap: 6,
+  },
+  reportActionText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
   },
   toolbarButton: {
     flex: 1,

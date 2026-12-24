@@ -6,7 +6,11 @@ import {
   selectTrackingConfig,
   useCivicStore,
 } from '../store/useCivicStore';
-import { LocationPermissionState, LocationTelemetry } from '../types/civic';
+import {
+  Coordinates,
+  LocationPermissionState,
+  LocationTelemetry,
+} from '../types/civic';
 
 function mapPermissionStatus(
   response: Location.LocationPermissionResponse
@@ -74,6 +78,14 @@ export function useLocationTracking() {
         return true;
       }
 
+      if (!existing.canAskAgain) {
+        setPermissionState('blocked');
+        setLocationError(
+          'Izin lokasi diblokir. Aktifkan izin lokasi di Pengaturan perangkat.'
+        );
+        return false;
+      }
+
       const requested = await Location.requestForegroundPermissionsAsync();
       const mapped = mapPermissionStatus(requested);
       setPermissionState(mapped);
@@ -98,10 +110,10 @@ export function useLocationTracking() {
     }
   }, [setLocationError, setPermissionState]);
 
-  const refreshCurrentLocation = useCallback(async () => {
+  const refreshCurrentLocation = useCallback(async (): Promise<Coordinates | null> => {
     const granted = await ensurePermission();
     if (!granted) {
-      return;
+      return null;
     }
 
     try {
@@ -111,14 +123,18 @@ export function useLocationTracking() {
           : Location.Accuracy.High,
       });
       if (current?.coords) {
-        setUserLocation(toLocationTelemetry(current));
+        const telemetry = toLocationTelemetry(current);
+        setUserLocation(telemetry);
+        return telemetry.coords;
       }
+      return null;
     } catch (error) {
       setLocationError(
         error instanceof Error
           ? error.message
           : 'Tidak dapat memperoleh koordinat GPS saat ini.'
       );
+      return null;
     }
   }, [ensurePermission, isEmergencyMode, setLocationError, setUserLocation]);
 

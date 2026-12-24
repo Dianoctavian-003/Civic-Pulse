@@ -2,7 +2,7 @@
 
 Aplikasi seluler berbasis **React Native (Expo SDK)** untuk pelaporan infrastruktur kota rusak dan peringatan dini bencana berbasis komunitas (*crowdsourced disaster mitigation*).
 
-> **Status Milestone:** Pertemuan 9 — *Milestone 1: Inisialisasi Modul LBS & Interactive Mapping Engine*
+> **Status Milestone:** Pertemuan 10 — *Pelaporan Warga, Watermark Foto, dan Document Vault*
 
 ---
 
@@ -19,11 +19,16 @@ src/
 ├── data/
 │   └── mockCivicData.ts        # Data awal laporan warga, zona rawan bencana, & generator simulasi lokal
 ├── store/
-│   └── useCivicStore.ts        # Zustand UDF Store (Single Source of Truth, tema tersimpan, Precision Selectors)
+│   └── useCivicStore.ts        # Zustand UDF Store (laporan/tema persisten, Precision Selectors)
 ├── hooks/
 │   └── useLocationTracking.ts  # Custom Hook LBS (izin JIT, adaptive watchPositionAsync, Zero Memory Leak cleanup)
+├── services/
+│   ├── documentVault.ts        # File persisten foto laporan pada documentDirectory/vault
+│   └── reporterIdentity.ts     # Nama dan nomor HP di Expo SecureStore
 └── components/
     ├── CivicMapSection.tsx     # Leaflet di WebView + marker laporan + lingkaran geofence
+    ├── ReportCreationModal.tsx # Kamera JIT, formulir laporan, dan watermark yang diraster ke foto
+    └── DocumentVaultModal.tsx  # Daftar, pratinjau, dan penghapusan foto lokal
     ├── GeofenceBanner.tsx      # Banner status peringatan dini zona rawan bencana
     ├── CategoryFilterBar.tsx   # Filter kategori & pencarian reaktif (RxJS debounceTime + distinctUntilChanged)
     └── ReportCard.tsx          # Kartu laporan warga teroptimasi React.memo + jarak Haversine
@@ -51,6 +56,15 @@ src/
    - Evaluasi **Geofencing** radius zona rawan bencana (banjir, longsor, gempa) dengan pengurutan zona aktif terdekat.
 4. **Preferensi Tema Persisten**:
    - Pilihan tema terang/gelap disimpan di AsyncStorage; layar utama menunggu hydration agar preferensi tersimpan diterapkan sebelum UI bertema dirender.
+5. **Pelaporan dengan Foto Berwatermark (Pertemuan 10)**:
+   - Tombol **Buat Laporan** meminta izin kamera dan lokasi hanya saat alur digunakan, lalu mengambil foto dan menyajikan formulir kategori, deskripsi, lokasi GPS, serta identitas pelapor.
+   - Koordinat dan waktu lokal (`lat, lon | dd/MM/yyyy HH:mm:ss`) diraster sebagai teks ke JPEG menggunakan `react-native-view-shot`; watermark berupa piksel gambar, bukan sekadar overlay antarmuka atau metadata EXIF. Hasil raster dapat memiliki resolusi lebih rendah daripada foto sensor.
+   - Laporan baru ditambahkan ke Zustand secara imutabel sehingga langsung tersedia sebagai marker peta. Metadata laporan buatan pengguna dipersistenkan di AsyncStorage tanpa nama/nomor pelapor, lalu dipulihkan sebelum marker dan daftar ditampilkan.
+6. **Document Vault & Identitas**:
+   - JPEG berwatermark dipindahkan ke `Paths.document/vault` memakai API `File`/`Directory` Expo SDK 58. Folder app-private ini bertahan setelah aplikasi ditutup, tetapi tidak terenkripsi dan dapat terhapus saat aplikasi dihapus.
+   - Document Vault menyediakan daftar, pratinjau, dan penghapusan foto. Saat startup, metadata laporan direkonsiliasi dengan isi Vault: foto yang hilang membuat referensi foto dikosongkan, tetapi laporan dan markernya tetap tersedia.
+   - Nama dan nomor HP disimpan hanya menggunakan `expo-secure-store`; tidak menyimpan foto atau data besar di sana. Identitas bersifat sensitif dan dikirim bersama laporan hanya setelah pengguna menyimpan form.
+   - Izin permanen yang ditolak menampilkan petunjuk dan tombol Pengaturan. Tidak ada izin kamera/mikrofon diminta saat instalasi untuk perekaman video; mikrofon dinonaktifkan.
 
 ---
 
@@ -77,3 +91,5 @@ npm test
 ```
 
 > **Catatan Peta:** Peta tidak memakai Google Maps atau API key. Leaflet dibundel lokal; hanya tile OpenStreetMap yang memerlukan koneksi internet. Tile offline/prefetch tidak diaktifkan.
+
+> **Privasi & penyimpanan foto:** Foto dan watermark tersimpan lokal dalam folder privat aplikasi; Vault tidak menyediakan enkripsi foto. Watermark berisi lokasi dan waktu yang dapat mengidentifikasi aktivitas, jadi tinjau foto sebelum membagikannya. Nama dan nomor HP dilindungi Expo SecureStore. Pastikan pengguna memperoleh persetujuan pelapor sebelum mengambil atau mengirim foto.
