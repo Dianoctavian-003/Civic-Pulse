@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "Civic Pulse",
+    "slug": "civic-pulse",
+    "owner": "dianoctavian",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.civicpulse.app"
+    },
+    "android": {
+      "package": "com.civicpulse.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-status-bar",
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Izinkan Civic Pulse mengakses lokasi Anda untuk menghitung jarak laporan dan peringatan geofence bencana."
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class * extends androidx.work.InputMerger { <init>(); }\n-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }"
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "hasGoogleMapsApiKey": false,
+      "eas": {
+        "projectId": "0abaaf8d-7e99-42be-8714-6674681d9726"
+      }
+    }
+  }
+}

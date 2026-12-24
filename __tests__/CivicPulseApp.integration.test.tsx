@@ -1,0 +1,565 @@
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+);
+
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
+import * as Location from 'expo-location';
+import React from 'react';
+import * as ReactNative from 'react-native';
+import { StyleSheet } from 'react-native';
+import App from '../App';
+import {
+  INITIAL_CIVIC_REPORTS,
+  INITIAL_DISASTER_ZONES,
+} from '../src/data/mockCivicData';
+import { useCivicStore } from '../src/store/useCivicStore';
+import { DARK_MAP_STYLE, DARK_THEME, LIGHT_THEME } from '../src/theme/colors';
+
+jest.mock(
+  'react-native-safe-area-context',
+  () => require('react-native-safe-area-context/jest/mock').default
+);
+
+jest.mock('@expo/vector-icons', () => {
+  const { Text } = require('react-native');
+  return {
+    Ionicons: ({ name }: { name: string }) => <Text>{name}</Text>,
+  };
+});
+
+jest.mock('react-native-maps', () => {
+  const ReactLib = require('react');
+  const { View, Pressable, Text } = require('react-native');
+
+  const MockMapView = ({
+    children,
+    testID,
+    customMapStyle,
+    mapType,
+  }: {
+    children?: React.ReactNode;
+    testID?: string;
+    customMapStyle?: unknown[];
+    mapType?: string;
+  }) => (
+    <View
+      testID={testID ?? 'mock-map-view'}
+      accessibilityLabel={mapType ?? 'standard'}
+      accessibilityHint={JSON.stringify(customMapStyle ?? [])}
+    >
+      {children}
+    </View>
+  );
+
+  const MockUrlTile = ({
+    testID,
+    urlTemplate,
+  }: {
+    testID?: string;
+    urlTemplate?: string;
+  }) => (
+    <View
+      testID={testID ?? 'mock-url-tile'}
+      accessibilityHint={urlTemplate ?? ''}
+    />
+  );
+
+  const MockMarker = ({
+    title,
+    testID,
+    onPress,
+  }: {
+    title?: string;
+    testID?: string;
+    onPress?: () => void;
+  }) => (
+    <Pressable testID={testID} onPress={onPress}>
+      <Text>{title}</Text>
+    </Pressable>
+  );
+
+  const MockCircle = () => <View />;
+
+  return {
+    __esModule: true,
+    default: MockMapView,
+    Marker: MockMarker,
+    Circle: MockCircle,
+    UrlTile: MockUrlTile,
+  };
+});
+
+jest.mock('expo-location', () => ({
+  Accuracy: {
+    Balanced: 3,
+    High: 4,
+    BestForNavigation: 6,
+  },
+  PermissionStatus: {
+    UNDETERMINED: 'undetermined',
+    GRANTED: 'granted',
+    DENIED: 'denied',
+  },
+  getForegroundPermissionsAsync: jest.fn(),
+  requestForegroundPermissionsAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+  watchPositionAsync: jest.fn(),
+}));
+
+const mockedLocation = jest.mocked(Location);
+
+const resetStore = () => {
+  useCivicStore.setState({
+    userLocation: null,
+    permissionState: 'undetermined',
+    isTracking: false,
+    isEmergencyMode: false,
+    trackingConfig: {
+      mode: 'stationary',
+      distanceInterval: 25,
+      timeInterval: 10000,
+      label: 'Diam / Hemat Daya (25 m)',
+    },
+    locationError: null,
+    reports: INITIAL_CIVIC_REPORTS,
+    disasterZones: INITIAL_DISASTER_ZONES,
+    selectedReportId: null,
+    activeCategoryFilter: 'all',
+    isSimulated: false,
+    themePreference: 'system',
+    hasHydrated: true,
+  });
+};
+
+describe('Civic Pulse Integration Tests', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetStore();
+    globalThis.fetch = jest.fn().mockResolvedValue({ ok: true } as Response);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('renders Civic Pulse UI, map section, geofence banner, and initial store reports', async () => {
+    await render(<App />);
+
+    expect(screen.getByText('Civic Pulse')).toBeTruthy();
+    expect(
+      screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
+    ).toBeTruthy();
+    expect(screen.getByTestId('civic-map-section')).toBeTruthy();
+    expect(screen.getByTestId('civic-map-view').props.accessibilityLabel).toBe(
+      'none'
+    );
+    expect(screen.getByTestId('civic-url-tile').props.accessibilityHint).toBe(
+      LIGHT_THEME.tileUrlTemplate
+    );
+    expect(screen.getByTestId('map-attribution-badge')).toHaveTextContent(
+      /OpenStreetMap.*CARTO/
+    );
+    expect(screen.getByTestId('geofence-banner')).toBeTruthy();
+    expect(screen.getByTestId('report-card-rep-001')).toBeTruthy();
+    expect(screen.getByTestId('report-distance-rep-001')).toHaveTextContent(
+      'Jarak belum tersedia'
+    );
+  });
+
+  it('waits for persisted preferences before rendering the themed screen', async () => {
+    useCivicStore.setState({ hasHydrated: false });
+
+    const { unmount } = await render(<App />);
+    expect(screen.getByTestId('app-hydrating')).toBeTruthy();
+    expect(screen.queryByTestId('civic-pulse-root')).toBeNull();
+
+    await act(async () => {
+      useCivicStore.getState().setHasHydrated(true);
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('civic-pulse-root')).toBeTruthy()
+    );
+    await unmount();
+  });
+
+  it('upvotes a report and reflects the updated count in both UI and Zustand store', async () => {
+    await render(<App />);
+
+    expect(screen.getByTestId('upvote-count-rep-001')).toHaveTextContent('18');
+
+    await fireEvent.press(screen.getByTestId('upvote-button-rep-001'));
+
+    expect(screen.getByTestId('upvote-count-rep-001')).toHaveTextContent('19');
+    const updatedReport = useCivicStore
+      .getState()
+      .reports.find((r) => r.id === 'rep-001');
+    expect(updatedReport?.upvotes).toBe(19);
+  });
+
+  it('selects and clears a report via UI cards and synchronizes with Zustand store', async () => {
+    await render(<App />);
+
+    await fireEvent.press(screen.getByTestId('report-card-rep-002'));
+
+    expect(useCivicStore.getState().selectedReportId).toBe('rep-002');
+    expect(screen.getByTestId('selected-report-banner')).toHaveTextContent(
+      /Terpilih: Genangan Banjir Setinggi 35 cm/
+    );
+
+    await fireEvent.press(screen.getByTestId('clear-selection-button'));
+
+    expect(useCivicStore.getState().selectedReportId).toBeNull();
+    expect(screen.queryByTestId('selected-report-banner')).toBeNull();
+  });
+
+  it('filters reports by category chip and RxJS-debounced search query', async () => {
+    jest.useFakeTimers();
+    await render(<App />);
+
+    await fireEvent.press(screen.getByTestId('category-chip-flooding'));
+
+    expect(useCivicStore.getState().activeCategoryFilter).toBe('flooding');
+    const expectedFloodCount = INITIAL_CIVIC_REPORTS.filter(
+      (r) => r.category === 'flooding'
+    ).length;
+    expect(
+      screen.getByText(`Laporan Infrastruktur (${expectedFloodCount})`)
+    ).toBeTruthy();
+    expect(screen.getByTestId('report-card-rep-002')).toBeTruthy();
+    expect(screen.queryByTestId('report-card-rep-001')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('category-chip-all'));
+    expect(
+      screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
+    ).toBeTruthy();
+
+    await fireEvent.changeText(
+      screen.getByTestId('report-search-input'),
+      'Winongo'
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(200);
+    });
+
+    expect(screen.getByText('Laporan Infrastruktur (1)')).toBeTruthy();
+    expect(screen.getByTestId('report-card-rep-002')).toBeTruthy();
+
+    await fireEvent.changeText(
+      screen.getByTestId('report-search-input'),
+      'kata-yang-tidak-ada'
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(200);
+    });
+
+    expect(screen.getByTestId('empty-reports-state')).toBeTruthy();
+  });
+
+  it('toggles emergency mode and updates tracking profile pill and store', async () => {
+    await render(<App />);
+
+    expect(screen.getByTestId('tracking-profile-pill')).toHaveTextContent(
+      `Diam / Hemat Daya (25 m) • ${INITIAL_DISASTER_ZONES.length} Zona`
+    );
+
+    await fireEvent.press(screen.getByTestId('emergency-mode-button'));
+
+    expect(useCivicStore.getState().isEmergencyMode).toBe(true);
+    expect(screen.getByText('Darurat Aktif')).toBeTruthy();
+    expect(screen.getByTestId('tracking-profile-pill')).toHaveTextContent(
+      `Darurat (3 m) • ${INITIAL_DISASTER_ZONES.length} Zona`
+    );
+  });
+
+  it('starts GPS tracking, evaluates geofence alert, and computes Haversine distances', async () => {
+    const mockRemove = jest.fn();
+    let positionCallback:
+      | ((location: Location.LocationObject) => void)
+      | null = null;
+
+    mockedLocation.getForegroundPermissionsAsync.mockResolvedValue({
+      granted: false,
+      canAskAgain: true,
+      expires: 'never',
+      status: Location.PermissionStatus.UNDETERMINED,
+    });
+    mockedLocation.requestForegroundPermissionsAsync.mockResolvedValue({
+      granted: true,
+      canAskAgain: true,
+      expires: 'never',
+      status: Location.PermissionStatus.GRANTED,
+    });
+    mockedLocation.watchPositionAsync.mockImplementation(async (_opts, cb) => {
+      positionCallback = cb;
+      return { remove: mockRemove };
+    });
+
+    const { unmount } = await render(<App />);
+
+    await fireEvent.press(screen.getByTestId('tracking-toggle-button'));
+
+    await waitFor(() => {
+      expect(mockedLocation.watchPositionAsync).toHaveBeenCalledTimes(1);
+    });
+
+    expect(screen.getByTestId('permission-status-label')).toHaveTextContent(
+      'Izin: granted'
+    );
+
+    await act(async () => {
+      positionCallback?.({
+        coords: {
+          latitude: -7.8124,
+          longitude: 110.326,
+          altitude: 100,
+          accuracy: 5,
+          altitudeAccuracy: 3,
+          heading: 0,
+          speed: 1.5,
+        },
+        timestamp: 1700000001000,
+      });
+    });
+
+    expect(screen.getByTestId('geofence-banner')).toHaveTextContent(
+      /Peringatan Geofence/
+    );
+    expect(screen.getByTestId('gps-status-text')).toHaveTextContent('GPS aktif');
+    expect(screen.getByTestId('gps-coordinates-text')).toHaveTextContent(
+      /-7\.81240, 110\.32600/
+    );
+    expect(screen.getByTestId('gps-last-updated-text')).not.toHaveTextContent(
+      'Belum ada pembaruan'
+    );
+    expect(screen.getByTestId('user-location-marker')).toBeTruthy();
+    expect(screen.getByTestId('tracking-profile-pill')).toHaveTextContent(
+      `Berjalan (10 m) • ${INITIAL_DISASTER_ZONES.length} Zona`
+    );
+    expect(screen.getByTestId('report-distance-rep-002')).toHaveTextContent(
+      '49 m'
+    );
+
+    // Stopping GPS cleans up the active watch subscription (1st cleanup occurred on adaptive interval change)
+    await fireEvent.press(screen.getByTestId('tracking-toggle-button'));
+    expect(screen.getByTestId('gps-status-text')).toHaveTextContent(
+      'GPS nonaktif'
+    );
+    expect(mockRemove).toHaveBeenCalledTimes(2);
+
+    await unmount();
+    expect(mockRemove).toHaveBeenCalled();
+  });
+
+  it('displays explicit error banner when location permission is denied', async () => {
+    mockedLocation.getForegroundPermissionsAsync.mockResolvedValue({
+      granted: false,
+      canAskAgain: true,
+      expires: 'never',
+      status: Location.PermissionStatus.UNDETERMINED,
+    });
+    mockedLocation.requestForegroundPermissionsAsync.mockResolvedValue({
+      granted: false,
+      canAskAgain: true,
+      expires: 'never',
+      status: Location.PermissionStatus.DENIED,
+    });
+
+    await render(<App />);
+    await fireEvent.press(screen.getByTestId('tracking-toggle-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-error-banner')).toBeTruthy();
+    });
+    expect(useCivicStore.getState().permissionState).toBe('denied');
+    expect(useCivicStore.getState().isTracking).toBe(false);
+  });
+
+  it('seeds simulated nearby scenario with badge and exits simulation when real GPS starts', async () => {
+    const mockRemove = jest.fn();
+    mockedLocation.getForegroundPermissionsAsync.mockResolvedValue({
+      granted: true,
+      canAskAgain: true,
+      expires: 'never',
+      status: Location.PermissionStatus.GRANTED,
+    });
+    mockedLocation.watchPositionAsync.mockResolvedValue({ remove: mockRemove });
+
+    const { unmount } = await render(<App />);
+
+    expect(screen.queryByTestId('simulation-badge')).toBeNull();
+    await fireEvent.press(screen.getByTestId('simulate-nearby-button'));
+
+    expect(screen.getByTestId('simulation-badge')).toHaveTextContent(
+      'Mode Simulasi'
+    );
+    expect(screen.getByText('Laporan Infrastruktur (3)')).toBeTruthy();
+    expect(screen.getByTestId('report-card-sim-rep-001')).toBeTruthy();
+    expect(useCivicStore.getState().isSimulated).toBe(true);
+    expect(useCivicStore.getState().selectedReportId).toBe('sim-rep-001');
+
+    // Turning real GPS back on exits simulation mode automatically
+    await fireEvent.press(screen.getByTestId('tracking-toggle-button'));
+
+    await waitFor(() => {
+      expect(mockedLocation.watchPositionAsync).toHaveBeenCalledTimes(1);
+    });
+
+    expect(useCivicStore.getState().isSimulated).toBe(false);
+    expect(screen.queryByTestId('simulation-badge')).toBeNull();
+    expect(
+      screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
+    ).toBeTruthy();
+    expect(screen.getByTestId('gps-status-text')).toHaveTextContent('GPS aktif');
+
+    await fireEvent.press(screen.getByTestId('reset-data-button'));
+    expect(
+      screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
+    ).toBeTruthy();
+    expect(screen.getByTestId('report-card-rep-001')).toBeTruthy();
+    expect(useCivicStore.getState().selectedReportId).toBeNull();
+
+    await unmount();
+    expect(mockRemove).toHaveBeenCalled();
+  });
+
+  it('applies green/white button states, accessibility props, and Reset feedback banner', async () => {
+    jest.useFakeTimers();
+    await render(<App />);
+
+    const gpsBtn = screen.getByTestId('tracking-toggle-button');
+    const simBtn = screen.getByTestId('simulate-nearby-button');
+    const resetBtn = screen.getByTestId('reset-data-button');
+
+    expect(gpsBtn.props.accessibilityLabel).toBe('Aktifkan pelacakan GPS');
+    expect(gpsBtn.props.accessibilityState).toEqual({ selected: false });
+    expect(StyleSheet.flatten(gpsBtn.props.style).backgroundColor).toBe(
+      LIGHT_THEME.inactiveButtonBg
+    );
+    expect(StyleSheet.flatten(simBtn.props.style).backgroundColor).toBe(
+      LIGHT_THEME.inactiveButtonBg
+    );
+    expect(StyleSheet.flatten(resetBtn.props.style).backgroundColor).toBe(
+      LIGHT_THEME.inactiveButtonBg
+    );
+
+    // Activating simulation turns Simulasi Sekitar green
+    await fireEvent.press(simBtn);
+    expect(
+      StyleSheet.flatten(screen.getByTestId('simulate-nearby-button').props.style)
+        .backgroundColor
+    ).toBe(LIGHT_THEME.activeGreen);
+    expect(
+      screen.getByTestId('simulate-nearby-button').props.accessibilityState
+    ).toEqual({ selected: true });
+
+    // Pressing Reset turns it green briefly and shows feedback message
+    await fireEvent.press(resetBtn);
+    expect(
+      StyleSheet.flatten(screen.getByTestId('reset-data-button').props.style)
+        .backgroundColor
+    ).toBe(LIGHT_THEME.activeGreen);
+    expect(screen.getByTestId('reset-feedback-banner')).toHaveTextContent(
+      /Data dikembalikan ke awal/
+    );
+
+    await act(async () => {
+      jest.advanceTimersByTime(1300);
+    });
+    expect(
+      StyleSheet.flatten(screen.getByTestId('reset-data-button').props.style)
+        .backgroundColor
+    ).toBe(LIGHT_THEME.inactiveButtonBg);
+    // Banner stays visible at 1.3s and auto-dismisses at 3s
+    expect(screen.getByTestId('reset-feedback-banner')).toHaveTextContent(
+      /Data dikembalikan ke awal/
+    );
+
+    await act(async () => {
+      jest.advanceTimersByTime(1800);
+    });
+    expect(screen.queryByTestId('reset-feedback-banner')).toBeNull();
+
+    // Toolbar buttons stay in one equal-width row
+    const toolbarRowStyle = StyleSheet.flatten(
+      screen.getByTestId('toolbar-row').props.style
+    );
+    expect(toolbarRowStyle.flexDirection).toBe('row');
+    expect(toolbarRowStyle.flexWrap).not.toBe('wrap');
+    expect(
+      StyleSheet.flatten(screen.getByTestId('tracking-toggle-button').props.style)
+        .flex
+    ).toBe(1);
+    expect(
+      StyleSheet.flatten(screen.getByTestId('simulate-nearby-button').props.style)
+        .flex
+    ).toBe(1);
+    expect(
+      StyleSheet.flatten(screen.getByTestId('reset-data-button').props.style).flex
+    ).toBe(1);
+  });
+
+  it('shows offline tile fallback banner when raster tiles fail to load', async () => {
+    globalThis.fetch = jest.fn().mockRejectedValue(new Error('Network offline'));
+
+    await render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('map-tile-offline-banner')).toBeTruthy();
+    });
+    expect(screen.getByTestId('map-tile-offline-banner')).toHaveTextContent(
+      /Tile peta offline/
+    );
+    expect(screen.getByTestId('retry-map-tiles-button')).toBeTruthy();
+  });
+
+  it('follows system color scheme initially and toggles light/dark theme manually with dark map style', async () => {
+    const colorSchemeSpy = jest
+      .spyOn(ReactNative, 'useColorScheme')
+      .mockReturnValue('dark');
+
+    try {
+      await render(<App />);
+
+      // Initial render follows system dark scheme
+      expect(
+        StyleSheet.flatten(screen.getByTestId('civic-pulse-root').props.style)
+          .backgroundColor
+      ).toBe(DARK_THEME.background);
+      expect(screen.getByTestId('theme-toggle-button')).toHaveTextContent('moon');
+      expect(screen.getByTestId('civic-map-view').props.accessibilityHint).toBe(
+        JSON.stringify(DARK_MAP_STYLE)
+      );
+      expect(screen.getByTestId('civic-url-tile').props.accessibilityHint).toBe(
+        DARK_THEME.tileUrlTemplate
+      );
+
+      // Manual press overrides system dark -> light
+      await fireEvent.press(screen.getByTestId('theme-toggle-button'));
+      expect(useCivicStore.getState().themePreference).toBe('light');
+      expect(
+        StyleSheet.flatten(screen.getByTestId('civic-pulse-root').props.style)
+          .backgroundColor
+      ).toBe(LIGHT_THEME.background);
+      expect(screen.getByTestId('theme-toggle-button')).toHaveTextContent('sunny');
+      expect(screen.getByTestId('civic-map-view').props.accessibilityHint).toBe(
+        JSON.stringify([])
+      );
+      expect(screen.getByTestId('civic-url-tile').props.accessibilityHint).toBe(
+        LIGHT_THEME.tileUrlTemplate
+      );
+
+      // Manual press again -> dark
+      await fireEvent.press(screen.getByTestId('theme-toggle-button'));
+      expect(useCivicStore.getState().themePreference).toBe('dark');
+      expect(screen.getByTestId('theme-toggle-button')).toHaveTextContent('moon');
+    } finally {
+      colorSchemeSpy.mockRestore();
+    }
+  });
+});

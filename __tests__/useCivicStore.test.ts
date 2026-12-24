@@ -1,0 +1,214 @@
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+);
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  INITIAL_CIVIC_REPORTS,
+  INITIAL_DISASTER_ZONES,
+} from '../src/data/mockCivicData';
+import {
+  selectActiveCategoryFilter,
+  selectDisasterZones,
+  selectIsEmergencyMode,
+  selectIsSimulated,
+  selectIsTracking,
+  selectLocationError,
+  selectPermissionState,
+  selectReports,
+  selectSelectedReportId,
+  selectThemePreference,
+  selectTrackingConfig,
+  selectUserLocation,
+  useCivicStore,
+} from '../src/store/useCivicStore';
+import {
+  DARK_THEME,
+  LIGHT_THEME,
+  resolveThemeColors,
+} from '../src/theme/colors';
+import { LocationTelemetry } from '../src/types/civic';
+
+const resetStoreForTest = () => {
+  useCivicStore.setState({
+    userLocation: null,
+    permissionState: 'undetermined',
+    isTracking: false,
+    isEmergencyMode: false,
+    trackingConfig: {
+      mode: 'stationary',
+      distanceInterval: 25,
+      timeInterval: 10000,
+      label: 'Diam / Hemat Daya (25 m)',
+    },
+    locationError: null,
+    reports: INITIAL_CIVIC_REPORTS,
+    disasterZones: INITIAL_DISASTER_ZONES,
+    selectedReportId: null,
+    activeCategoryFilter: 'all',
+    isSimulated: false,
+    themePreference: 'system',
+    hasHydrated: true,
+  });
+};
+
+describe('useCivicStore', () => {
+  beforeEach(() => {
+    resetStoreForTest();
+  });
+
+  it('initializes with default telemetry, reports, and disaster zones', () => {
+    const state = useCivicStore.getState();
+
+    expect(selectUserLocation(state)).toBeNull();
+    expect(selectPermissionState(state)).toBe('undetermined');
+    expect(selectIsTracking(state)).toBe(false);
+    expect(selectIsEmergencyMode(state)).toBe(false);
+    expect(selectTrackingConfig(state).mode).toBe('stationary');
+    expect(selectLocationError(state)).toBeNull();
+    expect(selectReports(state)).toHaveLength(INITIAL_CIVIC_REPORTS.length);
+    expect(selectDisasterZones(state)).toHaveLength(INITIAL_DISASTER_ZONES.length);
+    expect(selectSelectedReportId(state)).toBeNull();
+    expect(selectActiveCategoryFilter(state)).toBe('all');
+  });
+
+  it('updates userLocation, clears locationError, and adapts trackingConfig', () => {
+    useCivicStore.getState().setLocationError('GPS timeout');
+    expect(selectLocationError(useCivicStore.getState())).toBe('GPS timeout');
+
+    const walkingTelemetry: LocationTelemetry = {
+      coords: { latitude: -7.8104, longitude: 110.3219 },
+      accuracy: 5,
+      altitude: 120,
+      speed: 1.5,
+      heading: 90,
+      timestamp: 1700000000000,
+    };
+
+    useCivicStore.getState().setUserLocation(walkingTelemetry);
+
+    const state = useCivicStore.getState();
+    expect(selectUserLocation(state)).toEqual(walkingTelemetry);
+    expect(selectLocationError(state)).toBeNull();
+    expect(selectTrackingConfig(state)).toEqual({
+      mode: 'walking',
+      distanceInterval: 10,
+      timeInterval: 4000,
+      label: 'Berjalan (10 m)',
+    });
+  });
+
+  it('updates permissionState, tracking status, selectedReportId, and categoryFilter', () => {
+    const store = useCivicStore.getState();
+    store.setPermissionState('granted');
+    store.setTrackingActive(true);
+    store.selectReport('rep-002');
+    store.setCategoryFilter('flooding');
+
+    const state = useCivicStore.getState();
+    expect(selectPermissionState(state)).toBe('granted');
+    expect(selectIsTracking(state)).toBe(true);
+    expect(selectSelectedReportId(state)).toBe('rep-002');
+    expect(selectActiveCategoryFilter(state)).toBe('flooding');
+  });
+
+  it('toggles emergency mode and restores speed-based tracking config when disabled', () => {
+    const transitTelemetry: LocationTelemetry = {
+      coords: { latitude: -7.81, longitude: 110.32 },
+      accuracy: 4,
+      altitude: 100,
+      speed: 8.5,
+      heading: 180,
+      timestamp: 1700000005000,
+    };
+
+    useCivicStore.getState().setUserLocation(transitTelemetry);
+    expect(selectTrackingConfig(useCivicStore.getState()).mode).toBe('transit');
+
+    useCivicStore.getState().toggleEmergencyMode();
+    expect(selectIsEmergencyMode(useCivicStore.getState())).toBe(true);
+    expect(selectTrackingConfig(useCivicStore.getState()).mode).toBe('emergency');
+
+    useCivicStore.getState().toggleEmergencyMode();
+    expect(selectIsEmergencyMode(useCivicStore.getState())).toBe(false);
+    expect(selectTrackingConfig(useCivicStore.getState()).mode).toBe('transit');
+  });
+
+  it('increments upvotes immutably for matching reportId and ignores unknown ids', () => {
+    const prevReports = selectReports(useCivicStore.getState());
+    const targetBefore = prevReports.find((r) => r.id === 'rep-001')!;
+
+    useCivicStore.getState().upvoteReport('rep-001');
+
+    const nextReports = selectReports(useCivicStore.getState());
+    const targetAfter = nextReports.find((r) => r.id === 'rep-001')!;
+
+    expect(nextReports).not.toBe(prevReports);
+    expect(targetAfter.upvotes).toBe(targetBefore.upvotes + 1);
+    expect(targetBefore.upvotes).toBe(18);
+
+    useCivicStore.getState().upvoteReport('non-existent-id');
+    const afterUnknown = selectReports(useCivicStore.getState());
+    expect(afterUnknown.find((r) => r.id === 'rep-001')!.upvotes).toBe(19);
+  });
+
+  it('seeds simulated data near user and resets demo data cleanly', () => {
+    useCivicStore.getState().setCategoryFilter('flooding');
+    useCivicStore
+      .getState()
+      .seedSimulatedDataNearUser({ latitude: -6.9, longitude: 107.6 });
+
+    let state = useCivicStore.getState();
+    expect(selectReports(state)).toHaveLength(3);
+    expect(selectDisasterZones(state)).toHaveLength(2);
+    expect(selectSelectedReportId(state)).toBe('sim-rep-001');
+    expect(selectIsSimulated(state)).toBe(true);
+
+    useCivicStore.getState().exitSimulationMode();
+    state = useCivicStore.getState();
+    expect(selectIsSimulated(state)).toBe(false);
+    expect(selectReports(state)).toEqual(INITIAL_CIVIC_REPORTS);
+    expect(selectDisasterZones(state)).toEqual(INITIAL_DISASTER_ZONES);
+    expect(selectSelectedReportId(state)).toBeNull();
+
+    useCivicStore
+      .getState()
+      .seedSimulatedDataNearUser({ latitude: -6.9, longitude: 107.6 });
+    useCivicStore.getState().resetDemoData();
+
+    state = useCivicStore.getState();
+    expect(selectReports(state)).toEqual(INITIAL_CIVIC_REPORTS);
+    expect(selectDisasterZones(state)).toEqual(INITIAL_DISASTER_ZONES);
+    expect(selectSelectedReportId(state)).toBeNull();
+    expect(selectActiveCategoryFilter(state)).toBe('all');
+    expect(selectIsSimulated(state)).toBe(false);
+  });
+
+  it('stores themePreference and resolves light/dark theme tokens with manual override', () => {
+    expect(selectThemePreference(useCivicStore.getState())).toBe('system');
+    expect(resolveThemeColors('system', 'dark')).toBe(DARK_THEME);
+    expect(resolveThemeColors('system', 'light')).toBe(LIGHT_THEME);
+    expect(resolveThemeColors('system', null)).toBe(LIGHT_THEME);
+
+    useCivicStore.getState().toggleTheme('light');
+    expect(selectThemePreference(useCivicStore.getState())).toBe('dark');
+    expect(resolveThemeColors('dark', 'light')).toBe(DARK_THEME);
+
+    useCivicStore.getState().setThemePreference('light');
+    expect(selectThemePreference(useCivicStore.getState())).toBe('light');
+    expect(resolveThemeColors('light', 'dark')).toBe(LIGHT_THEME);
+
+    useCivicStore.getState().toggleTheme('dark');
+    expect(selectThemePreference(useCivicStore.getState())).toBe('light');
+  });
+
+  it('persists only the selected theme preference to AsyncStorage', async () => {
+    useCivicStore.getState().setThemePreference('dark');
+
+    const persistedValue = await AsyncStorage.getItem('civic-pulse-store');
+    expect(persistedValue).not.toBeNull();
+    expect(JSON.parse(persistedValue!).state).toEqual({
+      themePreference: 'dark',
+    });
+  });
+});
