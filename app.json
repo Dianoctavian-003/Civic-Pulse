@@ -43,7 +43,6 @@
       ]
     ],
     "extra": {
-      "hasGoogleMapsApiKey": false,
       "eas": {
         "projectId": "0abaaf8d-7e99-42be-8714-6674681d9726"
       }

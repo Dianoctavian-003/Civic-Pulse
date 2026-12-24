@@ -19,7 +19,36 @@ import {
   INITIAL_DISASTER_ZONES,
 } from '../src/data/mockCivicData';
 import { useCivicStore } from '../src/store/useCivicStore';
-import { DARK_MAP_STYLE, DARK_THEME, LIGHT_THEME } from '../src/theme/colors';
+import { DARK_THEME, LIGHT_THEME } from '../src/theme/colors';
+
+const mockWebViewInjectJavaScript = jest.fn();
+let mockWebViewOnMessage:
+  | ((event: { nativeEvent: { data: string } }) => void)
+  | null = null;
+
+jest.mock('expo-asset', () => {
+  const assets = [
+    { localUri: 'file:///bundled-leaflet.js' },
+    { localUri: 'file:///bundled-leaflet.css' },
+  ];
+  return {
+    useAssets: () => [assets, undefined],
+  };
+});
+
+jest.mock('expo-file-system', () => ({
+  File: jest.fn().mockImplementation((uri: string) => ({
+    text: () =>
+      Promise.resolve(
+        uri.endsWith('.js')
+          ? '/* bundled Leaflet JavaScript */'
+          : '/* bundled Leaflet CSS */'
+      ),
+  })),
+}));
+
+jest.mock('../assets/leaflet/leaflet.js.txt', () => 1);
+jest.mock('../assets/leaflet/leaflet.css.txt', () => 2);
 
 jest.mock(
   'react-native-safe-area-context',
@@ -33,65 +62,50 @@ jest.mock('@expo/vector-icons', () => {
   };
 });
 
-jest.mock('react-native-maps', () => {
+jest.mock('react-native-webview', () => {
   const ReactLib = require('react');
-  const { View, Pressable, Text } = require('react-native');
-
-  const MockMapView = ({
-    children,
-    testID,
-    customMapStyle,
-    mapType,
-  }: {
-    children?: React.ReactNode;
-    testID?: string;
-    customMapStyle?: unknown[];
-    mapType?: string;
-  }) => (
-    <View
-      testID={testID ?? 'mock-map-view'}
-      accessibilityLabel={mapType ?? 'standard'}
-      accessibilityHint={JSON.stringify(customMapStyle ?? [])}
-    >
-      {children}
-    </View>
+  const { View } = require('react-native');
+  const MockWebView = ReactLib.forwardRef(
+    (
+      props: {
+        testID?: string;
+        source?: { html?: string };
+        userAgent?: string;
+        onMessage?: (event: { nativeEvent: { data: string } }) => void;
+      },
+      ref: React.ForwardedRef<{ injectJavaScript: (script: string) => void }>
+    ) => {
+      ReactLib.useImperativeHandle(
+        ref,
+        () => ({ injectJavaScript: mockWebViewInjectJavaScript }),
+        []
+      );
+      ReactLib.useEffect(() => {
+        const onMessage = props.onMessage ?? null;
+        mockWebViewOnMessage = onMessage;
+        onMessage?.({
+          nativeEvent: { data: JSON.stringify({ type: 'map-ready' }) },
+        });
+        return () => {
+          if (mockWebViewOnMessage === onMessage) {
+            mockWebViewOnMessage = null;
+          }
+        };
+      }, [props.onMessage]);
+      return (
+        <View
+          testID={props.testID}
+          accessibilityLabel={props.userAgent}
+          accessibilityHint={props.source?.html ?? ''}
+        />
+      );
+    }
   );
-
-  const MockUrlTile = ({
-    testID,
-    urlTemplate,
-  }: {
-    testID?: string;
-    urlTemplate?: string;
-  }) => (
-    <View
-      testID={testID ?? 'mock-url-tile'}
-      accessibilityHint={urlTemplate ?? ''}
-    />
-  );
-
-  const MockMarker = ({
-    title,
-    testID,
-    onPress,
-  }: {
-    title?: string;
-    testID?: string;
-    onPress?: () => void;
-  }) => (
-    <Pressable testID={testID} onPress={onPress}>
-      <Text>{title}</Text>
-    </Pressable>
-  );
-
-  const MockCircle = () => <View />;
 
   return {
     __esModule: true,
-    default: MockMapView,
-    Marker: MockMarker,
-    Circle: MockCircle,
-    UrlTile: MockUrlTile,
+    default: MockWebView,
+    WebView: MockWebView,
   };
 });
 
@@ -140,6 +154,7 @@ const resetStore = () => {
 describe('Civic Pulse Integration Tests', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockWebViewOnMessage = null;
     resetStore();
     globalThis.fetch = jest.fn().mockResolvedValue({ ok: true } as Response);
   });
@@ -156,20 +171,42 @@ describe('Civic Pulse Integration Tests', () => {
       screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
     ).toBeTruthy();
     expect(screen.getByTestId('civic-map-section')).toBeTruthy();
-    expect(screen.getByTestId('civic-map-view').props.accessibilityLabel).toBe(
-      'none'
+    const mapView = screen.getByTestId('civic-map-view');
+    expect(mapView.props.accessibilityLabel).toBe('CivicPulse/1.0');
+    expect(mapView.props.accessibilityHint).toContain(
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
     );
-    expect(screen.getByTestId('civic-url-tile').props.accessibilityHint).toBe(
-      LIGHT_THEME.tileUrlTemplate
+    expect(mapView.props.accessibilityHint).toContain(
+      'OpenStreetMap</a> contributors'
     );
+    expect(mapView.props.accessibilityHint).toContain(
+      'bundled Leaflet JavaScript'
+    );
+    expect(mapView.props.accessibilityHint).toContain('bundled Leaflet CSS');
+    expect(mapView.props.accessibilityHint).not.toContain('unpkg.com');
+    expect(mapView.props.accessibilityHint).toContain('L.divIcon');
+    expect(mapView.props.accessibilityHint).toContain('L.circle(');
+    expect(mapView.props.accessibilityHint).toContain('Lokasi Saya');
     expect(screen.getByTestId('map-attribution-badge')).toHaveTextContent(
-      /OpenStreetMap.*CARTO/
+      '© OpenStreetMap contributors'
     );
     expect(screen.getByTestId('geofence-banner')).toBeTruthy();
     expect(screen.getByTestId('report-card-rep-001')).toBeTruthy();
     expect(screen.getByTestId('report-distance-rep-001')).toHaveTextContent(
       'Jarak belum tersedia'
     );
+  });
+
+  it('unregisters the WebView message listener on unmount', async () => {
+    const { unmount } = await render(<App />);
+    await waitFor(() =>
+      expect(screen.getByTestId('civic-map-view')).toBeTruthy()
+    );
+    expect(mockWebViewOnMessage).not.toBeNull();
+
+    await unmount();
+
+    expect(mockWebViewOnMessage).toBeNull();
   });
 
   it('waits for persisted preferences before rendering the themed screen', async () => {
@@ -200,6 +237,26 @@ describe('Civic Pulse Integration Tests', () => {
       .getState()
       .reports.find((r) => r.id === 'rep-001');
     expect(updatedReport?.upvotes).toBe(19);
+  });
+
+  it('selects a report when its Leaflet marker sends a tap event', async () => {
+    await render(<App />);
+
+    await act(async () => {
+      mockWebViewOnMessage?.({
+        nativeEvent: {
+          data: JSON.stringify({
+            type: 'report-selected',
+            reportId: 'rep-002',
+          }),
+        },
+      });
+    });
+
+    expect(useCivicStore.getState().selectedReportId).toBe('rep-002');
+    expect(screen.getByTestId('selected-report-banner')).toHaveTextContent(
+      /Terpilih: Genangan Banjir Setinggi 35 cm/
+    );
   });
 
   it('selects and clears a report via UI cards and synchronizes with Zustand store', async () => {
@@ -337,7 +394,11 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.getByTestId('gps-last-updated-text')).not.toHaveTextContent(
       'Belum ada pembaruan'
     );
-    expect(screen.getByTestId('user-location-marker')).toBeTruthy();
+    expect(
+      mockWebViewInjectJavaScript.mock.calls.some(([script]) =>
+        script.includes('-7.8124')
+      )
+    ).toBe(true);
     expect(screen.getByTestId('tracking-profile-pill')).toHaveTextContent(
       `Berjalan (10 m) • ${INITIAL_DISASTER_ZONES.length} Zona`
     );
@@ -504,21 +565,40 @@ describe('Civic Pulse Integration Tests', () => {
     ).toBe(1);
   });
 
-  it('shows offline tile fallback banner when raster tiles fail to load', async () => {
-    globalThis.fetch = jest.fn().mockRejectedValue(new Error('Network offline'));
-
+  it('shows an offline tile banner and retries OSM tiles after WebView errors', async () => {
     await render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getByTestId('map-tile-offline-banner')).toBeTruthy();
+    await act(async () => {
+      mockWebViewOnMessage?.({
+        nativeEvent: { data: JSON.stringify({ type: 'tile-offline' }) },
+      });
     });
     expect(screen.getByTestId('map-tile-offline-banner')).toHaveTextContent(
       /Tile peta offline/
     );
-    expect(screen.getByTestId('retry-map-tiles-button')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('retry-map-tiles-button'));
+    expect(mockWebViewInjectJavaScript).toHaveBeenCalledWith(
+      'window.retryCivicMapTiles(); true;'
+    );
   });
 
-  it('follows system color scheme initially and toggles light/dark theme manually with dark map style', async () => {
+  it('shows the selectable radar fallback if the Leaflet WebView fails', async () => {
+    await render(<App />);
+
+    await act(async () => {
+      mockWebViewOnMessage?.({
+        nativeEvent: { data: JSON.stringify({ type: 'map-error' }) },
+      });
+    });
+
+    expect(screen.getByTestId('civic-map-fallback')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByLabelText('Fokus laporan Jalan Berlubang Jalur Utama')
+    );
+    expect(useCivicStore.getState().selectedReportId).toBe('rep-001');
+  });
+
+  it('keeps OSM tiles and applies a dark tile filter with the selected theme', async () => {
     const colorSchemeSpy = jest
       .spyOn(ReactNative, 'useColorScheme')
       .mockReturnValue('dark');
@@ -532,12 +612,18 @@ describe('Civic Pulse Integration Tests', () => {
           .backgroundColor
       ).toBe(DARK_THEME.background);
       expect(screen.getByTestId('theme-toggle-button')).toHaveTextContent('moon');
-      expect(screen.getByTestId('civic-map-view').props.accessibilityHint).toBe(
-        JSON.stringify(DARK_MAP_STYLE)
+      const mapView = screen.getByTestId('civic-map-view');
+      const mapHtml = mapView.props.accessibilityHint;
+      expect(mapHtml).toContain(
+        'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
       );
-      expect(screen.getByTestId('civic-url-tile').props.accessibilityHint).toBe(
-        DARK_THEME.tileUrlTemplate
-      );
+      expect(mapHtml).toContain('.civic-dark-map .leaflet-tile');
+      expect(
+        mockWebViewInjectJavaScript.mock.calls.some(([script]) =>
+          script.includes(DARK_THEME.selectedMarkerBg) &&
+          script.includes('"themeMode":"dark"')
+        )
+      ).toBe(true);
 
       // Manual press overrides system dark -> light
       await fireEvent.press(screen.getByTestId('theme-toggle-button'));
@@ -548,11 +634,14 @@ describe('Civic Pulse Integration Tests', () => {
       ).toBe(LIGHT_THEME.background);
       expect(screen.getByTestId('theme-toggle-button')).toHaveTextContent('sunny');
       expect(screen.getByTestId('civic-map-view').props.accessibilityHint).toBe(
-        JSON.stringify([])
+        mapHtml
       );
-      expect(screen.getByTestId('civic-url-tile').props.accessibilityHint).toBe(
-        LIGHT_THEME.tileUrlTemplate
-      );
+      expect(
+        mockWebViewInjectJavaScript.mock.calls.some(([script]) =>
+          script.includes(LIGHT_THEME.selectedMarkerBg) &&
+          script.includes('"themeMode":"light"')
+        )
+      ).toBe(true);
 
       // Manual press again -> dark
       await fireEvent.press(screen.getByTestId('theme-toggle-button'));

@@ -23,16 +23,20 @@ src/
 ├── hooks/
 │   └── useLocationTracking.ts  # Custom Hook LBS (izin JIT, adaptive watchPositionAsync, Zero Memory Leak cleanup)
 └── components/
-    ├── CivicMapSection.tsx     # Peta interaktif react-native-maps + Circle geofence + Custom Markers (React.memo)
+    ├── CivicMapSection.tsx     # Leaflet di WebView + marker laporan + lingkaran geofence
     ├── GeofenceBanner.tsx      # Banner status peringatan dini zona rawan bencana
     ├── CategoryFilterBar.tsx   # Filter kategori & pencarian reaktif (RxJS debounceTime + distinctUntilChanged)
     └── ReportCard.tsx          # Kartu laporan warga teroptimasi React.memo + jarak Haversine
 ```
 
 ### Fitur Utama Pertemuan 9
-1. **Konfigurasi LBS & Peta (`expo-location` & `react-native-maps`)**:
-   - Konfigurasi izin lokasi foreground/background pada `app.json` dengan pesan izin berbahasa Indonesia.
-   - Dukungan *fallback* radar spasial offline apabila dijalankan pada build Android tanpa `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`.
+1. **Konfigurasi LBS & Peta (Leaflet, WebView, dan OpenStreetMap)**:
+   - Leaflet dirender dalam `react-native-webview`; tile raster menggunakan endpoint HTTPS OpenStreetMap tanpa API key.
+   - Marker laporan menampilkan kode kategori dan warna tingkat keparahan; laporan terpilih, lingkaran geofence, marker lokasi, tap marker, dan tombol pusatkan dikelola tanpa mengubah hook GPS atau store.
+   - Leaflet 1.9.4 (JavaScript dan CSS) dibundel lokal bersama aplikasi, sehingga halaman peta dan interaksi laporan tetap dapat dibuka tanpa koneksi internet.
+   - Tile OSM memakai gaya raster standar pada tema terang dan filter CSS khusus tile pada tema gelap. Atribusi `© OpenStreetMap contributors` selalu terlihat.
+   - Tile OSM tetap memerlukan koneksi internet; kegagalan tile menampilkan banner offline sementara marker dan zona tetap tersedia. Jika WebView atau aset Leaflet lokal gagal, aplikasi menampilkan radar spasial dengan laporan yang dapat dipilih.
+   - Penggunaan `tile.openstreetmap.org` harus mematuhi [kebijakan tile OSM](https://operations.osmfoundation.org/policies/tiles/): jangan prefetch/unduh tile untuk offline, hormati cache server, dan gunakan User-Agent aplikasi yang jelas.
 2. **Custom Hook `useLocationTracking` Adaptif**:
    - Memeriksa status layanan GPS (`hasServicesEnabledAsync`) dan meminta izin lokasi secara *Just-In-Time*.
    - Menyesuaikan `distanceInterval` dan `timeInterval` secara dinamis berdasarkan kecepatan perangkat:
@@ -72,4 +76,4 @@ npx tsc --noEmit
 npm test
 ```
 
-> **Catatan API Key Peta:** Jangan pernah melakukan *hardcode* Google Maps API key di dalam repositori. Untuk standalone build Android (Pertemuan 14), gunakan environment variable `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` atau EAS Secrets.
+> **Catatan Peta:** Peta tidak memakai Google Maps atau API key. Leaflet dibundel lokal; hanya tile OpenStreetMap yang memerlukan koneksi internet. Tile offline/prefetch tidak diaktifkan.

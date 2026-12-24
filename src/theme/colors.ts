@@ -1,4 +1,3 @@
-import type { MapStyleElement } from 'react-native-maps';
 import type { DisasterZone, ReportCategory, ReportSeverity } from '../types/civic';
 
 export type ThemeMode = 'light' | 'dark';
@@ -57,50 +56,11 @@ export interface ThemeColors {
   severityColors: Record<ReportSeverity, string>;
   severityBadges: Record<ReportSeverity, SeverityColorToken>;
   zoneColors: Record<DisasterZone['riskLevel'], ZoneColorToken>;
-  mapStyle: MapStyleElement[];
-  tileUrlTemplate: string;
-  tileProbeUrl: string;
   shadowColor: string;
   recenterBg: string;
   recenterIcon: string;
   statusInactiveDot: string;
 }
-
-export const DARK_MAP_STYLE: MapStyleElement[] = [
-  { elementType: 'geometry', stylers: [{ color: '#1e293b' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#0f172a' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#cbd5e1' }] },
-  {
-    featureType: 'road',
-    elementType: 'geometry',
-    stylers: [{ color: '#334155' }],
-  },
-  {
-    featureType: 'road',
-    elementType: 'geometry.stroke',
-    stylers: [{ color: '#1e293b' }],
-  },
-  {
-    featureType: 'road.highway',
-    elementType: 'geometry',
-    stylers: [{ color: '#475569' }],
-  },
-  {
-    featureType: 'water',
-    elementType: 'geometry',
-    stylers: [{ color: '#0c4a6e' }],
-  },
-  {
-    featureType: 'poi',
-    elementType: 'geometry',
-    stylers: [{ color: '#243044' }],
-  },
-  {
-    featureType: 'transit',
-    elementType: 'geometry',
-    stylers: [{ color: '#293548' }],
-  },
-];
 
 export const LIGHT_THEME: ThemeColors = {
   mode: 'light',
@@ -167,9 +127,6 @@ export const LIGHT_THEME: ThemeColors = {
     warning: { fill: 'rgba(234, 88, 12, 0.22)', stroke: '#C2410C' },
     evacuate: { fill: 'rgba(220, 38, 38, 0.26)', stroke: '#B91C1C' },
   },
-  mapStyle: [],
-  tileUrlTemplate: 'https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-  tileProbeUrl: 'https://basemaps.cartocdn.com/light_all/13/6607/4266.png',
   shadowColor: '#0F172A',
   recenterBg: 'rgba(255, 255, 255, 0.96)',
   recenterIcon: '#0F172A',
@@ -241,9 +198,6 @@ export const DARK_THEME: ThemeColors = {
     warning: { fill: 'rgba(251, 146, 60, 0.26)', stroke: '#FB923C' },
     evacuate: { fill: 'rgba(248, 113, 113, 0.30)', stroke: '#F87171' },
   },
-  mapStyle: DARK_MAP_STYLE,
-  tileUrlTemplate: 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-  tileProbeUrl: 'https://basemaps.cartocdn.com/dark_all/13/6607/4266.png',
   shadowColor: '#000000',
   recenterBg: 'rgba(30, 41, 59, 0.96)',
   recenterIcon: '#F8FAFC',

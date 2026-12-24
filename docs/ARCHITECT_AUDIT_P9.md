@@ -15,7 +15,7 @@ Dokumen audit teknis dan refleksi nilai **Al-Islam dan Kemuhammadiyahan (AIK)** 
 
 ### Check 2: Graceful Fallbacks
 - [x] **Posisi Awal Belum Tersedia**: Sebelum GPS aktif, jarak laporan menampilkan `"Jarak belum tersedia"` dan peta berpusat di `DEFAULT_MAP_CENTER` sehingga aplikasi tetap berfungsi penuh untuk eksplorasi.
-- [x] **Fallback Peta Android Standalone**: `canRenderNativeAndroidMap()` menampilkan panel **Radar Spasial Komunitas** jika dijalankan pada binary Android standalone tanpa `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` agar tidak terjadi crash native.
+- [x] **Peta Open Source**: Leaflet di `react-native-webview` memakai tile OSM tanpa API key, menampilkan atribusi, dan menyediakan radar spasial saat peta web gagal dimuat.
 - [x] **Simulasi Lokasi Sekitar**: Tombol **Simulasi Sekitar** memungkinkan pengujian Haversine & geofence pada lokasi perangkat mana pun.
 
 ### Check 3: Unsubscribe & Cleanup (Zero Memory Leak)
@@ -28,8 +28,8 @@ Dokumen audit teknis dan refleksi nilai **Al-Islam dan Kemuhammadiyahan (AIK)** 
 - **Single Source of Truth & Precision Selectors**: Seluruh komponen membaca state Zustand melalui selector individual (`selectUserLocation`, `selectReports`, `selectTrackingConfig`, dll.) tanpa berlangganan seluruh store.
 - **Immutability (Zero Direct State Mutation)**: Seluruh mutasi data (`upvoteReport`, `setUserLocation`, `seedSimulatedDataNearUser`) membuat referensi array/objek baru secara imutabel.
 - **Optimasi Render**:
-  - `CivicMapSection`, `CivicReportMarker`, `GeofenceBanner`, `CategoryFilterBar`, dan `ReportCard` dibungkus `React.memo`.
-  - `CivicReportMarker` menggunakan `tracksViewChanges={isSelected}` untuk mencegah re-rasterisasi bitmap marker setiap frame di Android.
+  - `CivicMapSection`, `GeofenceBanner`, `CategoryFilterBar`, dan `ReportCard` dibungkus `React.memo`.
+  - Data marker dan geofence dikirim ke WebView hanya saat payload berubah; lapisan Leaflet yang tidak berubah dipertahankan, termasuk saat koordinat GPS diperbarui.
   - Perhitungan Haversine (`sortedReports`), filter pencarian (`filteredReports`), evaluasi geofence (`geofenceAlerts`), dan `listHeader` dibungkus `useMemo`; seluruh handler event dibungkus `useCallback`.
 
 ---

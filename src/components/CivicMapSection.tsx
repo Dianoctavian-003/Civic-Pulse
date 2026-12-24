@@ -1,7 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useAssets } from 'expo-asset';
+import { File } from 'expo-file-system';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import MapView, { Circle, Marker, UrlTile } from 'react-native-maps';
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import WebView from 'react-native-webview';
+import type { WebViewSharedProps } from 'react-native-webview/lib/WebViewTypes';
 import { DEFAULT_MAP_CENTER } from '../data/mockCivicData';
 import { ThemeColors } from '../theme/colors';
 import {
@@ -12,6 +22,26 @@ import {
   ReportWithDistance,
 } from '../types/civic';
 import { formatDistance } from '../utils/spatial';
+import leafletCssAsset from '../../assets/leaflet/leaflet.css.txt';
+import leafletJsAsset from '../../assets/leaflet/leaflet.js.txt';
+import { createCivicMapHtml } from './civicMapHtml';
+
+interface MapWebViewHandle {
+  injectJavaScript: (script: string) => void;
+}
+
+type CivicWebViewProps = WebViewSharedProps & {
+  userAgent: string;
+  domStorageEnabled: boolean;
+  scrollEnabled: boolean;
+};
+
+type CivicWebViewComponent = React.ForwardRefExoticComponent<
+  CivicWebViewProps & React.RefAttributes<MapWebViewHandle>
+>;
+
+// The package's cross-platform declaration collapses platform props to `never`.
+const TypedWebView = WebView as unknown as CivicWebViewComponent;
 
 interface CivicMapSectionProps {
   userCoords: Coordinates | null;
@@ -25,115 +55,88 @@ interface CivicMapSectionProps {
   theme: ThemeColors;
 }
 
-const CATEGORY_ICONS: Record<
-  ReportCategory,
-  React.ComponentProps<typeof Ionicons>['name']
-> = {
-  road_damage: 'construct',
-  flooding: 'water',
-  broken_bridge: 'warning',
-  fallen_tree: 'leaf',
-  streetlight_out: 'bulb',
-  drainage_clog: 'funnel',
-};
-
-interface CivicReportMarkerProps {
-  report: ReportWithDistance;
-  isSelected: boolean;
-  onSelectReport: (reportId: string) => void;
-  theme: ThemeColors;
+interface MapReportPayload {
+  id: string;
+  title: string;
+  address: string;
+  distance: string;
+  category: ReportCategory;
+  categoryLabel: string;
+  categoryCode: string;
+  severity: ReportWithDistance['severity'];
+  coordinate: Coordinates;
 }
 
-const CivicReportMarker = React.memo(function CivicReportMarker({
-  report,
-  isSelected,
-  onSelectReport,
-  theme,
-}: CivicReportMarkerProps) {
-  const handlePress = useCallback(() => {
-    onSelectReport(report.id);
-  }, [onSelectReport, report.id]);
+interface MapZonePayload {
+  id: string;
+  name: string;
+  center: Coordinates;
+  radiusMeters: number;
+  fillColor: string;
+  strokeColor: string;
+}
 
-  const pinColor = isSelected
-    ? theme.selectedMarkerBg
-    : theme.severityColors[report.severity];
-  const iconName = CATEGORY_ICONS[report.category];
+interface MapPayload {
+  userCoords: Coordinates | null;
+  selectedReportId: string | null;
+  themeMode: ThemeColors['mode'];
+  reports: MapReportPayload[];
+  zones: MapZonePayload[];
+  colors: {
+    markerBorder: string;
+    selectedMarkerRing: string;
+    selectedMarkerBg: string;
+    userMarkerHalo: string;
+    userMarkerCore: string;
+    severityColors: ThemeColors['severityColors'];
+  };
+}
+
+type MapWebViewMessage =
+  | { type: 'map-ready' }
+  | { type: 'map-error' }
+  | { type: 'tile-offline' }
+  | { type: 'tile-online' }
+  | { type: 'report-selected'; reportId: string };
+
+function isMapWebViewMessage(value: unknown): value is MapWebViewMessage {
+  if (typeof value !== 'object' || value === null || !('type' in value)) {
+    return false;
+  }
+
+  if (
+    value.type === 'map-ready' ||
+    value.type === 'map-error' ||
+    value.type === 'tile-offline' ||
+    value.type === 'tile-online'
+  ) {
+    return true;
+  }
 
   return (
-    <Marker
-      testID={`map-marker-${report.id}`}
-      coordinate={report.coordinate}
-      title={report.title}
-      description={`${report.address} • ${formatDistance(report.distanceMeters)}`}
-      anchor={{ x: 0.5, y: 1 }}
-      tracksViewChanges={isSelected}
-      onPress={handlePress}
-    >
-      <View style={styles.customMarkerWrapper}>
-        <View
-          style={[
-            styles.customMarkerBadge,
-            {
-              backgroundColor: pinColor,
-              borderColor: isSelected
-                ? theme.selectedMarkerRing
-                : theme.markerBorder,
-              shadowColor: theme.shadowColor,
-            },
-            isSelected && styles.customMarkerBadgeSelected,
-          ]}
-        >
-          <Ionicons name={iconName} size={13} color={theme.activeGreenText} />
-        </View>
-        <View style={[styles.customMarkerTip, { borderTopColor: pinColor }]} />
-      </View>
-    </Marker>
+    value.type === 'report-selected' &&
+    'reportId' in value &&
+    typeof value.reportId === 'string'
   );
-});
-
-function canRenderNativeAndroidMap(): boolean {
-  if (Platform.OS !== 'android') {
-    return true;
-  }
-
-  const exponentConstants = (
-    globalThis as {
-      expo?: {
-        modules?: {
-          ExponentConstants?: {
-            executionEnvironment?: string;
-            manifest?: string | { extra?: { hasGoogleMapsApiKey?: boolean } };
-          };
-        };
-      };
-    }
-  ).expo?.modules?.ExponentConstants;
-
-  const executionEnvironment = exponentConstants?.executionEnvironment;
-
-  // In Expo Go or Jest test environment, MapView mounts safely without a standalone manifest key.
-  if (!executionEnvironment || executionEnvironment === 'storeClient') {
-    return true;
-  }
-
-  if (process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY) {
-    return true;
-  }
-
-  const rawManifest = exponentConstants?.manifest;
-  if (typeof rawManifest === 'string') {
-    try {
-      const parsed = JSON.parse(rawManifest) as {
-        extra?: { hasGoogleMapsApiKey?: boolean };
-      };
-      return Boolean(parsed.extra?.hasGoogleMapsApiKey);
-    } catch {
-      return false;
-    }
-  }
-
-  return Boolean(rawManifest?.extra?.hasGoogleMapsApiKey);
 }
+
+const CATEGORY_LABELS: Record<ReportCategory, string> = {
+  road_damage: 'Kerusakan jalan',
+  flooding: 'Banjir',
+  broken_bridge: 'Jembatan rusak',
+  fallen_tree: 'Pohon tumbang',
+  streetlight_out: 'Lampu jalan',
+  drainage_clog: 'Drainase tersumbat',
+};
+
+const CATEGORY_CODES: Record<ReportCategory, string> = {
+  road_damage: 'J',
+  flooding: 'B',
+  broken_bridge: 'JB',
+  fallen_tree: 'P',
+  streetlight_out: 'L',
+  drainage_clog: 'D',
+};
 
 export const CivicMapSection = React.memo(function CivicMapSection({
   userCoords,
@@ -146,107 +149,239 @@ export const CivicMapSection = React.memo(function CivicMapSection({
   onSelectReport,
   theme,
 }: CivicMapSectionProps) {
-  const center = userCoords ?? DEFAULT_MAP_CENTER;
-  const nativeMapAvailable = useMemo(() => canRenderNativeAndroidMap(), []);
-  const mapRef = useRef<MapView | null>(null);
+  const [leafletAssets, leafletAssetsError] = useAssets([
+    leafletJsAsset,
+    leafletCssAsset,
+  ]);
+  const mapRef = useRef<MapWebViewHandle | null>(null);
+  const pendingCenterRef = useRef<Coordinates | null>(null);
+  const isMountedRef = useRef(true);
+  const [isWebViewReady, setIsWebViewReady] = useState(false);
+  const [isMapUnavailable, setIsMapUnavailable] = useState(false);
   const [isTileOffline, setIsTileOffline] = useState(false);
-  const [tileCheckAttempt, setTileCheckAttempt] = useState(0);
+  const [mapLoadAttempt, setMapLoadAttempt] = useState(0);
+  const [mapHtml, setMapHtml] = useState<string | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      mapRef.current = null;
+      pendingCenterRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isActive = true;
+
+    if (leafletAssetsError) {
+      console.error('Unable to load bundled Leaflet assets.', leafletAssetsError);
+      setIsMapUnavailable(true);
+      return () => {
+        isActive = false;
+      };
+    }
+
+    if (!leafletAssets) {
+      return () => {
+        isActive = false;
+      };
+    }
+
+    const loadMapHtml = async () => {
+      try {
+        const [leafletJs, leafletCss] = await Promise.all(
+          leafletAssets.map(async (asset) => {
+            if (!asset.localUri) {
+              throw new Error('A bundled Leaflet asset has no local URI.');
+            }
+            return new File(asset.localUri).text();
+          })
+        );
+
+        if (isActive) {
+          setMapHtml(createCivicMapHtml(leafletCss, leafletJs));
+        }
+      } catch (error) {
+        if (isActive) {
+          console.error('Unable to read bundled Leaflet assets.', error);
+          setIsMapUnavailable(true);
+        }
+      }
+    };
+
+    void loadMapHtml();
+    return () => {
+      isActive = false;
+    };
+  }, [leafletAssets, leafletAssetsError]);
 
   const selectedReport = useMemo(
     () => reports.find((item) => item.id === selectedReportId) ?? null,
     [reports, selectedReportId]
   );
 
-  const handleRetryTiles = useCallback(() => {
-    setIsTileOffline(false);
-    setTileCheckAttempt((prev) => prev + 1);
-  }, []);
+  const serializedMapData = useMemo(() => {
+    const payload: MapPayload = {
+      userCoords,
+      selectedReportId,
+      themeMode: theme.mode,
+      reports: reports.map((report) => ({
+        id: report.id,
+        title: report.title,
+        address: report.address,
+        distance: formatDistance(report.distanceMeters),
+        category: report.category,
+        categoryLabel: CATEGORY_LABELS[report.category],
+        categoryCode: CATEGORY_CODES[report.category],
+        severity: report.severity,
+        coordinate: report.coordinate,
+      })),
+      zones: zones.map((zone) => ({
+        id: zone.id,
+        name: zone.name,
+        center: zone.center,
+        radiusMeters: zone.radiusMeters,
+        fillColor: theme.zoneColors[zone.riskLevel].fill,
+        strokeColor: theme.zoneColors[zone.riskLevel].stroke,
+      })),
+      colors: {
+        markerBorder: theme.markerBorder,
+        selectedMarkerRing: theme.selectedMarkerRing,
+        selectedMarkerBg: theme.selectedMarkerBg,
+        userMarkerHalo: theme.userMarkerHalo,
+        userMarkerCore: theme.userMarkerCore,
+        severityColors: theme.severityColors,
+      },
+    };
+    return JSON.stringify(payload);
+  }, [
+    reports,
+    selectedReportId,
+    theme.mode,
+    theme.markerBorder,
+    theme.selectedMarkerBg,
+    theme.selectedMarkerRing,
+    theme.severityColors,
+    theme.userMarkerCore,
+    theme.userMarkerHalo,
+    theme.zoneColors,
+    userCoords,
+    zones,
+  ]);
+
+  const injectCenter = useCallback(
+    (target: Coordinates) => {
+      if (!isWebViewReady) {
+        pendingCenterRef.current = target;
+        return;
+      }
+      mapRef.current?.injectJavaScript(
+        `window.centerCivicMap(${JSON.stringify(target)}); true;`
+      );
+    },
+    [isWebViewReady]
+  );
 
   useEffect(() => {
-    if (!nativeMapAvailable || typeof fetch !== 'function') {
+    if (!isWebViewReady) {
       return;
     }
+    mapRef.current?.injectJavaScript(
+      `window.renderCivicMapData(${serializedMapData}); true;`
+    );
+  }, [isWebViewReady, serializedMapData]);
 
-    let isMounted = true;
-    const controller =
-      typeof AbortController === 'function' ? new AbortController() : null;
-    const timeoutId = controller
-      ? setTimeout(() => {
-          controller.abort();
-        }, 4000)
-      : null;
+  useEffect(() => {
+    if (!isWebViewReady || !pendingCenterRef.current) {
+      return;
+    }
+    const target = pendingCenterRef.current;
+    pendingCenterRef.current = null;
+    injectCenter(target);
+  }, [injectCenter, isWebViewReady]);
 
-    fetch(theme.tileProbeUrl, {
-      method: 'HEAD',
-      ...(controller ? { signal: controller.signal } : {}),
-    })
-      .then((response) => {
-        if (isMounted) {
-          setIsTileOffline(!response.ok);
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setIsTileOffline(true);
-        }
-      })
-      .finally(() => {
-        if (timeoutId) {
-          clearTimeout(timeoutId);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
-      controller?.abort();
-    };
-  }, [nativeMapAvailable, theme.tileProbeUrl, tileCheckAttempt]);
+  useEffect(() => {
+    if (isTracking && userCoords && !selectedReport) {
+      injectCenter(userCoords);
+    }
+  }, [injectCenter, isTracking, selectedReport, userCoords]);
 
   const handleRecenter = useCallback(() => {
-    const target = userCoords ?? selectedReport?.coordinate ?? DEFAULT_MAP_CENTER;
-    mapRef.current?.animateToRegion(
-      {
-        latitude: target.latitude,
-        longitude: target.longitude,
-        latitudeDelta: 0.018,
-        longitudeDelta: 0.018,
-      },
-      350
+    injectCenter(
+      userCoords ?? selectedReport?.coordinate ?? DEFAULT_MAP_CENTER
     );
-  }, [selectedReport, userCoords]);
+  }, [injectCenter, selectedReport, userCoords]);
 
-  useEffect(() => {
-    if (!nativeMapAvailable || !isTracking || !userCoords || selectedReport) {
+  const handleRetryTiles = useCallback(() => {
+    setIsTileOffline(false);
+    if (isMapUnavailable) {
+      setIsMapUnavailable(false);
+      setIsWebViewReady(false);
+      setMapLoadAttempt((attempt) => attempt + 1);
       return;
     }
-    mapRef.current?.animateToRegion(
-      {
-        latitude: userCoords.latitude,
-        longitude: userCoords.longitude,
-        latitudeDelta: 0.018,
-        longitudeDelta: 0.018,
-      },
-      300
+    mapRef.current?.injectJavaScript(
+      'window.retryCivicMapTiles(); true;'
     );
-  }, [isTracking, nativeMapAvailable, selectedReport, userCoords]);
+  }, [isMapUnavailable]);
 
-  useEffect(() => {
-    if (!selectedReport || !nativeMapAvailable) {
+  const handleWebViewMessage = useCallback(
+    (event: { nativeEvent: { data: string } }) => {
+      if (!isMountedRef.current) {
+        return;
+      }
+
+      let message: unknown;
+      try {
+        message = JSON.parse(event.nativeEvent.data);
+      } catch (error) {
+        console.error('Invalid message received from the map WebView.', error);
+        return;
+      }
+
+      if (!isMapWebViewMessage(message)) {
+        return;
+      }
+
+      switch (message.type) {
+        case 'map-ready':
+          setIsMapUnavailable(false);
+          setIsWebViewReady(true);
+          break;
+        case 'map-error':
+          setIsMapUnavailable(true);
+          setIsTileOffline(true);
+          break;
+        case 'tile-offline':
+          setIsTileOffline(true);
+          break;
+        case 'tile-online':
+          setIsTileOffline(false);
+          break;
+        case 'report-selected':
+          onSelectReport(message.reportId);
+          break;
+      }
+    },
+    [onSelectReport]
+  );
+
+  const handleWebViewError = useCallback(() => {
+    if (!isMountedRef.current) {
       return;
     }
-    mapRef.current?.animateToRegion(
-      {
-        latitude: selectedReport.coordinate.latitude,
-        longitude: selectedReport.coordinate.longitude,
-        latitudeDelta: 0.016,
-        longitudeDelta: 0.016,
-      },
-      300
-    );
-  }, [nativeMapAvailable, selectedReport]);
+    setIsMapUnavailable(true);
+    setIsTileOffline(true);
+  }, []);
+
+  const handleOpenAttribution = useCallback(() => {
+    Linking.openURL('https://www.openstreetmap.org/copyright').catch((error) => {
+      console.error('Unable to open OpenStreetMap attribution.', error);
+    });
+  }, []);
+
+  const center = userCoords ?? DEFAULT_MAP_CENTER;
 
   return (
     <View
@@ -259,87 +394,7 @@ export const CivicMapSection = React.memo(function CivicMapSection({
       ]}
       testID="civic-map-section"
     >
-      {nativeMapAvailable ? (
-        <MapView
-          ref={mapRef}
-          testID="civic-map-view"
-          style={styles.map}
-          mapType="none"
-          customMapStyle={theme.mapStyle}
-          userInterfaceStyle={theme.mode}
-          initialRegion={{
-            latitude: center.latitude,
-            longitude: center.longitude,
-            latitudeDelta: 0.022,
-            longitudeDelta: 0.022,
-          }}
-          showsUserLocation={Boolean(userCoords)}
-          showsMyLocationButton={false}
-        >
-          <UrlTile
-            key={`tile-${theme.mode}-${tileCheckAttempt}`}
-            testID="civic-url-tile"
-            urlTemplate={theme.tileUrlTemplate}
-            maximumZ={19}
-            minimumZ={1}
-            flipY={false}
-            tileSize={256}
-            shouldReplaceMapContent
-            zIndex={-1}
-          />
-          {zones.map((zone) => {
-            const zoneColor = theme.zoneColors[zone.riskLevel];
-            return (
-              <Circle
-                key={zone.id}
-                center={zone.center}
-                radius={zone.radiusMeters}
-                fillColor={zoneColor.fill}
-                strokeColor={zoneColor.stroke}
-                strokeWidth={2}
-              />
-            );
-          })}
-
-          {userCoords ? (
-            <Marker
-              testID="user-location-marker"
-              coordinate={userCoords}
-              title="Lokasi Saya"
-              description={`${userCoords.latitude.toFixed(5)}, ${userCoords.longitude.toFixed(5)}`}
-              anchor={{ x: 0.5, y: 0.5 }}
-              tracksViewChanges={false}
-            >
-              <View
-                style={[
-                  styles.userMarkerOuter,
-                  { backgroundColor: theme.userMarkerHalo },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.userMarkerInner,
-                    {
-                      backgroundColor: theme.userMarkerCore,
-                      borderColor: theme.markerBorder,
-                    },
-                  ]}
-                />
-              </View>
-            </Marker>
-          ) : null}
-
-          {reports.map((report) => (
-            <CivicReportMarker
-              key={report.id}
-              report={report}
-              isSelected={report.id === selectedReportId}
-              onSelectReport={onSelectReport}
-              theme={theme}
-            />
-          ))}
-        </MapView>
-      ) : (
+      {isMapUnavailable ? (
         <View
           style={[styles.fallbackRadar, { backgroundColor: theme.safeBg }]}
           testID="civic-map-fallback"
@@ -352,9 +407,7 @@ export const CivicMapSection = React.memo(function CivicMapSection({
                 : 'Radar Spasial Komunitas (Mode Offline)'}
             </Text>
           </View>
-          <Text
-            style={[styles.fallbackCoords, { color: theme.textSecondary }]}
-          >
+          <Text style={[styles.fallbackCoords, { color: theme.textSecondary }]}>
             {userCoords ? 'Lokasi Saya: ' : 'Pusat Peta: '}
             {center.latitude.toFixed(5)}, {center.longitude.toFixed(5)}
           </Text>
@@ -371,9 +424,7 @@ export const CivicMapSection = React.memo(function CivicMapSection({
                       backgroundColor: isSelected
                         ? theme.surfaceSelected
                         : theme.surface,
-                      borderColor: isSelected
-                        ? theme.accent
-                        : theme.border,
+                      borderColor: isSelected ? theme.accent : theme.border,
                     },
                     pressed && styles.pressed,
                   ]}
@@ -397,10 +448,38 @@ export const CivicMapSection = React.memo(function CivicMapSection({
               );
             })}
           </View>
+          <Text style={[styles.fallbackCoords, { color: theme.textSecondary }]}>
+            {zones.length} zona geofence tetap tersedia
+          </Text>
+        </View>
+      ) : mapHtml ? (
+        <TypedWebView
+          key={`civic-map-${mapLoadAttempt}`}
+          ref={mapRef}
+          testID="civic-map-view"
+          style={styles.map}
+          source={{ html: mapHtml }}
+          userAgent="CivicPulse/1.0"
+          originWhitelist={['*']}
+          javaScriptEnabled
+          domStorageEnabled
+          scrollEnabled={false}
+          onMessage={handleWebViewMessage}
+          onError={handleWebViewError}
+        />
+      ) : (
+        <View
+          testID="civic-map-loading"
+          style={[styles.mapLoading, { backgroundColor: theme.surfaceMuted }]}
+        >
+          <ActivityIndicator color={theme.accent} />
+          <Text style={[styles.mapLoadingText, { color: theme.textSecondary }]}>
+            Menyiapkan peta...
+          </Text>
         </View>
       )}
 
-      {nativeMapAvailable && isTileOffline ? (
+      {isTileOffline ? (
         <View
           testID="map-tile-offline-banner"
           style={[
@@ -420,7 +499,7 @@ export const CivicMapSection = React.memo(function CivicMapSection({
             style={[styles.offlineTileText, { color: theme.warningText }]}
             numberOfLines={1}
           >
-            Tile peta offline · Marker & zona aktif
+            Tile peta offline · Marker & zona tetap aktif
           </Text>
           <Pressable
             testID="retry-map-tiles-button"
@@ -433,30 +512,29 @@ export const CivicMapSection = React.memo(function CivicMapSection({
             accessibilityLabel="Muat ulang tile peta"
             accessibilityState={{ disabled: false }}
           >
-            <Text
-              style={[styles.retryTileText, { color: theme.warningText }]}
-            >
+            <Text style={[styles.retryTileText, { color: theme.warningText }]}>
               Coba Lagi
             </Text>
           </Pressable>
         </View>
       ) : null}
 
-      {nativeMapAvailable ? (
-        <View
-          testID="map-attribution-badge"
-          style={[
-            styles.attributionBadge,
-            { backgroundColor: theme.overlayBg },
-          ]}
-        >
-          <Text style={[styles.attributionText, { color: theme.overlayText }]}>
-            © OpenStreetMap · © CARTO
-          </Text>
-        </View>
-      ) : null}
+      <Pressable
+        testID="map-attribution-badge"
+        onPress={handleOpenAttribution}
+        style={[
+          styles.attributionBadge,
+          { backgroundColor: theme.overlayBg },
+        ]}
+        accessibilityRole="link"
+        accessibilityLabel="Atribusi OpenStreetMap"
+      >
+        <Text style={[styles.attributionText, { color: theme.overlayText }]}>
+          © OpenStreetMap contributors
+        </Text>
+      </Pressable>
 
-      {nativeMapAvailable ? (
+      {!isMapUnavailable ? (
         <Pressable
           testID="recenter-map-button"
           onPress={handleRecenter}
@@ -513,49 +591,15 @@ const styles = StyleSheet.create({
   map: {
     flex: 1,
   },
-  customMarkerWrapper: {
-    alignItems: 'center',
-  },
-  userMarkerOuter: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+  mapLoading: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
-  userMarkerInner: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: 2,
-  },
-  customMarkerBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    elevation: 4,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-  },
-  customMarkerBadgeSelected: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 2.5,
-  },
-  customMarkerTip: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 5,
-    borderRightWidth: 5,
-    borderTopWidth: 6,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    marginTop: -1,
+  mapLoadingText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   recenterButton: {
     position: 'absolute',
