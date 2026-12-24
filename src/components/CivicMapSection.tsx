@@ -3,7 +3,6 @@ import { useAssets } from 'expo-asset';
 import { File } from 'expo-file-system';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Linking,
   Pressable,
   StyleSheet,
@@ -22,6 +21,7 @@ import {
   ReportWithDistance,
 } from '../types/civic';
 import { formatDistance } from '../utils/spatial';
+import { LoadingSkeleton } from './LoadingSkeleton';
 import leafletCssAsset from '../../assets/leaflet/leaflet.css.txt';
 import leafletJsAsset from '../../assets/leaflet/leaflet.js.txt';
 import { createCivicMapHtml } from './civicMapHtml';
@@ -562,15 +562,18 @@ export const CivicMapSection = React.memo(function CivicMapSection({
           onError={handleWebViewError}
         />
       ) : (
-        <View
+        <LoadingSkeleton
           testID="civic-map-loading"
-          style={[styles.mapLoading, { backgroundColor: theme.surfaceMuted }]}
+          color={theme.surfaceMuted}
+          style={styles.mapLoading}
         >
-          <ActivityIndicator color={theme.accent} />
           <Text style={[styles.mapLoadingText, { color: theme.textSecondary }]}>
             Menyiapkan peta...
           </Text>
-        </View>
+          <View style={styles.mapSkeletonRoad} />
+          <View style={[styles.mapSkeletonRoad, styles.mapSkeletonRoadShort]} />
+          <View style={styles.mapSkeletonMarker} />
+        </LoadingSkeleton>
       )}
 
       {isTileOffline ? (
@@ -685,7 +688,23 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 12,
+    padding: 20,
+  },
+  mapSkeletonRoad: {
+    width: '75%',
+    height: 10,
+    borderRadius: 999,
+    backgroundColor: '#8797A8',
+  },
+  mapSkeletonRoadShort: {
+    width: '48%',
+  },
+  mapSkeletonMarker: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#148765',
   },
   mapLoadingText: {
     fontSize: 12,

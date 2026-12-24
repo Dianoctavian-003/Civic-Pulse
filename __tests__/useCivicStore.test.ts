@@ -20,6 +20,7 @@ import {
   selectLocationError,
   selectPermissionState,
   selectReports,
+  selectCommunityReports,
   selectSelectedReportId,
   selectThemePreference,
   selectTrackingConfig,
@@ -33,7 +34,7 @@ import {
   LIGHT_THEME,
   resolveThemeColors,
 } from '../src/theme/colors';
-import { LocationTelemetry } from '../src/types/civic';
+import { CommunityReport, LocationTelemetry } from '../src/types/civic';
 
 const resetStoreForTest = () => {
   useCivicStore.setState({
@@ -50,6 +51,7 @@ const resetStoreForTest = () => {
     locationError: null,
     reports: INITIAL_CIVIC_REPORTS,
     userReports: [],
+    communityReports: [],
     disasterZones: INITIAL_DISASTER_ZONES,
     selectedReportId: null,
     activeCategoryFilter: 'all',
@@ -379,6 +381,48 @@ describe('useCivicStore', () => {
     expect(persistedValue).not.toContain('Nama Rahasia');
     expect(persisted.userReports[0]).not.toHaveProperty('reporterName');
     expect(selectUserReports(useCivicStore.getState())).toHaveLength(1);
+  });
+
+  it('persists community feed cache without identity or photo fields', async () => {
+    const report: CommunityReport = {
+      id: 'community-report-cache',
+      title: 'Drainase tersumbat',
+      description: 'Air menggenang di sisi jalan.',
+      category: 'drainage_clog',
+      severity: 'medium',
+      status: 'pending',
+      coordinate: { latitude: -7.8, longitude: 110.3 },
+      reportedAt: '2026-12-24T06:00:00.000Z',
+    };
+
+    useCivicStore.getState().mergeCommunityReports([report]);
+
+    expect(selectCommunityReports(useCivicStore.getState())).toMatchObject([
+      {
+        ...report,
+        address: '-7.80000, 110.30000',
+        reporterName: 'Komunitas',
+        upvotes: 0,
+      },
+    ]);
+    expect(
+      useCivicStore.getState().reports.find((item) => item.id === report.id)
+    ).toMatchObject({
+      ...report,
+      reporterName: 'Komunitas',
+    });
+
+    const persistedValue = await AsyncStorage.getItem('civic-pulse-store');
+    const persistedCommunityReports = JSON.parse(persistedValue!).state
+      .communityReports;
+    expect(persistedCommunityReports).toEqual([report]);
+    expect(persistedValue).not.toContain('reporterName');
+    expect(persistedValue).not.toContain('photoUri');
+
+    useCivicStore.getState().resetDemoData();
+    expect(
+      selectCommunityReports(useCivicStore.getState()).map((item) => item.id)
+    ).toContain(report.id);
   });
 
   it('rehydrates user reports and clears references to missing vault photos', async () => {

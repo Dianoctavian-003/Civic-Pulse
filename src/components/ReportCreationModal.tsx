@@ -8,17 +8,21 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import ViewShot, {
   captureRef,
@@ -101,6 +105,8 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
   onClose,
   onSave,
 }: ReportCreationModalProps) {
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
   const [, requestCameraPermission, getCameraPermission] =
     useCameraPermissions();
   const locationPermissionState = useCivicStore(selectPermissionState);
@@ -460,7 +466,14 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
       onRequestClose={handleClose}
       testID="report-creation-modal"
     >
-      <View style={[styles.container, { backgroundColor: theme.background }]}>
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+      <Animated.View
+        entering={FadeIn.duration(180)}
+        style={[styles.container, { backgroundColor: theme.background }]}
+      >
         <View
           style={[
             styles.header,
@@ -490,6 +503,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
                 testID="report-camera-loading"
                 style={[
                   styles.permissionPanel,
+                  isLandscape && styles.widePanel,
                   { backgroundColor: theme.surface, borderColor: theme.border },
                 ]}
               >
@@ -503,6 +517,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
                 testID="report-permission-error"
                 style={[
                   styles.permissionPanel,
+                  isLandscape && styles.widePanel,
                   { backgroundColor: theme.surface, borderColor: theme.border },
                 ]}
               >
@@ -548,6 +563,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
                 testID="report-camera-error"
                 style={[
                   styles.permissionPanel,
+                  isLandscape && styles.widePanel,
                   { backgroundColor: theme.surface, borderColor: theme.border },
                 ]}
               >
@@ -568,7 +584,12 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
               </View>
             ) : coordinates ? (
               <>
-                <View style={styles.cameraFrame}>
+                <View
+                  style={[
+                    styles.cameraFrame,
+                    isLandscape && styles.cameraFrameLandscape,
+                  ]}
+                >
                   <CameraView
                     ref={cameraRef}
                     style={StyleSheet.absoluteFill}
@@ -621,7 +642,10 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
         ) : (
           <ScrollView
             testID="report-form-scroll"
-            contentContainerStyle={styles.formContent}
+            contentContainerStyle={[
+              styles.formContent,
+              isLandscape && styles.formContentLandscape,
+            ]}
             keyboardShouldPersistTaps="handled"
           >
             {photoUri && coordinates && capturedAt && watermark ? (
@@ -809,7 +833,8 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
             </Pressable>
           </ScrollView>
         )}
-      </View>
+      </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 });
@@ -859,6 +884,17 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 14,
   },
+  widePanel: {
+    width: '75%',
+    alignSelf: 'center',
+  },
+  cameraFrameLandscape: {
+    width: '75%',
+    height: '52%',
+    minHeight: 160,
+    maxHeight: 420,
+    alignSelf: 'center',
+  },
   bodyText: {
     fontSize: 13,
     lineHeight: 19,
@@ -905,6 +941,11 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 30,
     gap: 10,
+  },
+  formContentLandscape: {
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
   },
   photoFrame: {
     width: '100%',

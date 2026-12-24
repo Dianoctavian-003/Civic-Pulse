@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import {
   Alert,
   FlatList,
@@ -10,6 +11,7 @@ import {
   Text,
   View,
   useColorScheme,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CategoryFilterBar } from './src/components/CategoryFilterBar';
@@ -18,11 +20,13 @@ import type { CivicMapViewport } from './src/components/CivicMapSection';
 import { CivicMapPreview } from './src/components/CivicMapPreview';
 import { DocumentVaultModal } from './src/components/DocumentVaultModal';
 import { GeofenceBanner } from './src/components/GeofenceBanner';
+import { LoadingSkeleton } from './src/components/LoadingSkeleton';
 import { ReportCard } from './src/components/ReportCard';
 import { ReportCreationModal } from './src/components/ReportCreationModal';
 import { ReportStatusModal } from './src/components/ReportStatusModal';
 import { DEFAULT_MAP_CENTER } from './src/data/mockCivicData';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
+import { useCommunityReportFeed } from './src/hooks/useCommunityReportFeed';
 import { deleteVaultPhoto } from './src/services/documentVault';
 import {
   selectActiveCategoryFilter,
@@ -43,6 +47,7 @@ import {
 import { resolveThemeColors } from './src/theme/colors';
 import {
   CivicReport,
+  CommunityReport,
   ReportWithDistance,
   UserReportStatus,
 } from './src/types/civic';
@@ -62,6 +67,8 @@ function formatLastUpdated(timestamp: number | undefined): string {
 
 function CivicPulseScreen() {
   const systemColorScheme = useColorScheme();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
   const themePreference = useCivicStore(selectThemePreference);
   const toggleTheme = useCivicStore((state) => state.toggleTheme);
 
@@ -99,6 +106,11 @@ function CivicPulseScreen() {
   );
   const removeUserReport = useCivicStore((state) => state.removeUserReport);
   const removeReportPhoto = useCivicStore((state) => state.removeReportPhoto);
+  const {
+    isOnline,
+    feedStatus,
+    publishLocalReport,
+  } = useCommunityReportFeed();
 
   const {
     startTracking,
@@ -115,6 +127,61 @@ function CivicPulseScreen() {
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resetBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const submittedLocalReportIdsRef = useRef(new Set<string>());
+  const isFlexibleOrientation = isMapModalVisible || isReportModalVisible;
+
+  useEffect(() => {
+    let active = true;
+    const applyOrientation = async () => {
+      try {
+        if (isFlexibleOrientation) {
+          await ScreenOrientation.unlockAsync();
+        } else {
+          await ScreenOrientation.lockAsync(
+            ScreenOrientation.OrientationLock.PORTRAIT_UP
+          );
+        }
+      } catch (error) {
+        if (active) {
+          console.error('Unable to set the screen orientation.', error);
+        }
+      }
+    };
+    void applyOrientation();
+    return () => {
+      active = false;
+    };
+  }, [isFlexibleOrientation]);
+
+  useEffect(() => {
+    return () => {
+      void ScreenOrientation.lockAsync(
+        ScreenOrientation.OrientationLock.PORTRAIT_UP
+      ).catch((error: unknown) => {
+        console.error('Unable to restore portrait screen orientation.', error);
+      });
+    };
+  }, []);
+
+  useEffect(() => {
+    userReports.forEach((report) => {
+      if (submittedLocalReportIdsRef.current.has(report.id)) {
+        return;
+      }
+      submittedLocalReportIdsRef.current.add(report.id);
+      const communityReport: CommunityReport = {
+        id: report.id,
+        title: report.title,
+        description: report.description,
+        category: report.category,
+        severity: report.severity,
+        status: report.status,
+        coordinate: report.coordinate,
+        reportedAt: report.reportedAt,
+      };
+      publishLocalReport(communityReport);
+    });
+  }, [publishLocalReport, userReports]);
 
   useEffect(() => {
     return () => {
@@ -513,6 +580,55 @@ function CivicPulseScreen() {
           </Pressable>
         </View>
 
+        <View
+          testID="connectivity-status"
+          accessibilityRole="text"
+          style={[
+            styles.connectivityBanner,
+            {
+              backgroundColor:
+                isOnline === false ? theme.warningBg : theme.safeBg,
+              borderColor:
+                isOnline === false ? theme.warningBorder : theme.safeBorder,
+            },
+          ]}
+        >
+          <Ionicons
+            name={
+              isOnline === false
+                ? 'cloud-offline-outline'
+                : isOnline === true
+                  ? 'cloud-done-outline'
+                  : 'cloud-outline'
+            }
+            size={15}
+            color={
+              isOnline === false ? theme.warningText : theme.safeText
+            }
+          />
+          <Text
+            style={[
+              styles.connectivityText,
+              {
+                color:
+                  isOnline === false ? theme.warningText : theme.safeText,
+              },
+            ]}
+          >
+            {isOnline === false
+              ? 'Offline · laporan lokal tetap tersedia'
+              : isOnline === null
+                ? 'Memeriksa koneksi...'
+                : feedStatus === 'connected'
+                  ? 'Online · feed komunitas tersambung'
+                  : feedStatus === 'retrying'
+                    ? 'Online · mencoba menyambungkan feed komunitas'
+                    : feedStatus === 'local-only'
+                      ? 'Online · hanya data lokal'
+                      : 'Online · menyambungkan feed komunitas'}
+          </Text>
+        </View>
+
         <View style={styles.reportActionsRow}>
           <Pressable
             testID="create-report-button"
@@ -739,6 +855,7 @@ function CivicPulseScreen() {
     [
       activeCategoryFilter,
       disasterZones,
+      feedStatus,
       filteredReports,
       geofenceAlerts,
       handleClearSelection,
@@ -750,6 +867,7 @@ function CivicPulseScreen() {
       handleSimulateNearby,
       handleToggleTracking,
       insideZonesCount,
+      isOnline,
       isResetActive,
       isMapModalVisible,
       isSimulated,
@@ -782,6 +900,7 @@ function CivicPulseScreen() {
             backgroundColor: theme.surface,
             borderBottomColor: theme.border,
           },
+          isLandscape && styles.headerLandscape,
         ]}
       >
         <View style={styles.headerTextGroup}>
@@ -940,13 +1059,45 @@ function HydratedCivicPulseScreen() {
   return hasHydrated ? (
     <CivicPulseScreen />
   ) : (
-    <View style={styles.hydrationScreen} testID="app-hydrating" />
+    <View style={styles.hydrationScreen} testID="app-hydrating">
+      {[0, 1, 2].map((item) => (
+        <LoadingSkeleton
+          key={item}
+          testID={`hydration-skeleton-${item}`}
+          color="#DCE5E1"
+          style={styles.hydrationCard}
+        >
+          <View style={styles.hydrationLine} />
+          <View style={[styles.hydrationLine, styles.hydrationLineShort]} />
+        </LoadingSkeleton>
+      ))}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   hydrationScreen: {
     flex: 1,
+    justifyContent: 'center',
+    padding: 16,
+    gap: 12,
+    backgroundColor: '#F4F7F5',
+  },
+  hydrationCard: {
+    height: 96,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
+  hydrationLine: {
+    height: 12,
+    borderRadius: 6,
+  },
+  hydrationLineShort: {
+    width: '55%',
+  },
+  headerLandscape: {
+    paddingVertical: 6,
   },
   safeArea: {
     flex: 1,
@@ -1000,6 +1151,9 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 24,
+    width: '100%',
+    maxWidth: 900,
+    alignSelf: 'center',
   },
   listHeaderContainer: {
     paddingTop: 10,
@@ -1047,6 +1201,22 @@ const styles = StyleSheet.create({
   toolbarButtonText: {
     flexShrink: 1,
     fontSize: 12,
+    fontWeight: '700',
+  },
+  connectivityBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    minHeight: 36,
+    borderWidth: 1,
+    borderRadius: 9,
+    gap: 7,
+  },
+  connectivityText: {
+    flex: 1,
+    fontSize: 11,
     fontWeight: '700',
   },
   infoBanner: {

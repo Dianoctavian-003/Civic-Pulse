@@ -55,6 +55,17 @@ export interface CivicReport {
   photoUri?: string;
 }
 
+export interface CommunityReport {
+  id: string;
+  title: string;
+  description: string;
+  category: ReportCategory;
+  severity: ReportSeverity;
+  status: ReportStatus;
+  coordinate: Coordinates;
+  reportedAt: string;
+}
+
 export interface ReportWithDistance extends CivicReport {
   distanceMeters: number | null;
 }

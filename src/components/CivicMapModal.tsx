@@ -1,5 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useCallback } from 'react';
+import Animated, {
+  FadeIn,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import {
   Modal,
   Pressable,
@@ -23,6 +29,17 @@ export const CivicMapModal = React.memo(function CivicMapModal({
   ...mapProps
 }: CivicMapModalProps) {
   const { width, height } = useWindowDimensions();
+  const closeButtonScale = useSharedValue(1);
+  const closeButtonAnimationStyle = useAnimatedStyle(
+    () => ({ transform: [{ scale: closeButtonScale.value }] }),
+    []
+  );
+  const handleClosePressIn = useCallback(() => {
+    closeButtonScale.value = withTiming(0.9, { duration: 90 });
+  }, [closeButtonScale]);
+  const handleClosePressOut = useCallback(() => {
+    closeButtonScale.value = withTiming(1, { duration: 120 });
+  }, [closeButtonScale]);
 
   return (
     <Modal
@@ -33,17 +50,18 @@ export const CivicMapModal = React.memo(function CivicMapModal({
       testID="civic-map-fullscreen-modal"
     >
       {visible ? (
-        <SafeAreaView
-          edges={['top', 'bottom']}
-          style={[
-            styles.container,
-            {
-              width,
-              height,
-              backgroundColor: mapProps.theme.background,
-            },
-          ]}
-        >
+        <Animated.View entering={FadeIn.duration(180)} style={styles.container}>
+          <SafeAreaView
+            edges={['top', 'bottom']}
+            style={[
+              styles.container,
+              {
+                width,
+                height,
+                backgroundColor: mapProps.theme.background,
+              },
+            ]}
+          >
           <View
             style={[
               styles.header,
@@ -53,26 +71,31 @@ export const CivicMapModal = React.memo(function CivicMapModal({
               },
             ]}
           >
-            <Pressable
-              testID="close-fullscreen-map-button"
-              onPress={onClose}
-              style={({ pressed }) => [
-                styles.closeButton,
-                { backgroundColor: mapProps.theme.surfaceMuted },
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Tutup peta"
-            >
-              <Ionicons name="close" size={22} color={mapProps.theme.text} />
-            </Pressable>
+            <Animated.View style={closeButtonAnimationStyle}>
+              <Pressable
+                testID="close-fullscreen-map-button"
+                onPress={onClose}
+                onPressIn={handleClosePressIn}
+                onPressOut={handleClosePressOut}
+                style={({ pressed }) => [
+                  styles.closeButton,
+                  { backgroundColor: mapProps.theme.surfaceMuted },
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup peta"
+              >
+                <Ionicons name="close" size={22} color={mapProps.theme.text} />
+              </Pressable>
+            </Animated.View>
             <Text style={[styles.title, { color: mapProps.theme.text }]}>
               Peta Komunitas
             </Text>
             <View style={styles.headerSpacer} />
           </View>
           <CivicMapSection {...mapProps} />
-        </SafeAreaView>
+          </SafeAreaView>
+        </Animated.View>
       ) : null}
     </Modal>
   );

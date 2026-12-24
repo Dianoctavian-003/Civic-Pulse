@@ -21,18 +21,21 @@ src/
 ├── store/
 │   └── useCivicStore.ts        # Zustand UDF Store (laporan/tema persisten, Precision Selectors)
 ├── hooks/
-│   └── useLocationTracking.ts  # Custom Hook LBS (izin JIT, adaptive watchPositionAsync, subscription cleanup)
+│   ├── useLocationTracking.ts  # Custom Hook LBS (izin JIT, adaptive watchPositionAsync, subscription cleanup)
+│   └── useCommunityReportFeed.ts # NetInfo, Supabase opsional, retry/backoff, cleanup
 ├── services/
 │   ├── documentVault.ts        # File persisten foto laporan pada documentDirectory/vault
-│   └── reporterIdentity.ts     # Nama dan nomor HP di Expo SecureStore
+│   ├── reporterIdentity.ts     # Nama dan nomor HP di Expo SecureStore
+│   └── reportFeed.ts           # Fetch/insert/Realtime komunitas tanpa foto/identitas
 └── components/
     ├── CivicMapPreview.tsx     # Pratinjau native ringan, tanpa WebView/gestur peta
     ├── CivicMapModal.tsx       # Modal peta layar penuh dengan SafeArea dan kontrol tutup
     ├── CivicMapSection.tsx     # Leaflet di WebView + marker laporan + lingkaran geofence
     ├── ReportCreationModal.tsx # Kamera JIT, formulir laporan, dan watermark yang diraster ke foto
-    └── DocumentVaultModal.tsx  # Daftar, pratinjau, dan penghapusan foto lokal
+    ├── DocumentVaultModal.tsx  # Daftar, pratinjau, dan penghapusan foto lokal
     ├── GeofenceBanner.tsx      # Banner status peringatan dini zona rawan bencana
-    ├── CategoryFilterBar.tsx   # Filter kategori & pencarian reaktif (RxJS debounceTime + distinctUntilChanged)
+    ├── CategoryFilterBar.tsx   # Filter kategori & pencarian reaktif (RxJS debounceTime + distinctUntilChanged + switchMap)
+    ├── LoadingSkeleton.tsx     # Placeholder shimmer Reanimated dengan cleanup
     └── ReportCard.tsx          # Kartu laporan warga teroptimasi React.memo + jarak Haversine
 ```
 
@@ -71,8 +74,17 @@ src/
 6. **Document Vault & Identitas**:
    - JPEG berwatermark dipindahkan ke `Paths.document/vault` memakai API `File`/`Directory` Expo SDK 58. Folder app-private ini bertahan setelah aplikasi ditutup, tetapi tidak terenkripsi dan dapat terhapus saat aplikasi dihapus.
    - Document Vault menyediakan daftar, pratinjau, dan penghapusan foto. Saat startup, metadata laporan direkonsiliasi dengan isi Vault: foto yang hilang membuat referensi foto dikosongkan, tetapi laporan dan markernya tetap tersedia.
-   - Nama dan nomor HP disimpan menggunakan `expo-secure-store`; foto dan berkas besar tidak disimpan di sana. Identitas digunakan pada formulir dan laporan lokal; prototipe belum mengirim data ke server.
+   - Nama dan nomor HP disimpan menggunakan `expo-secure-store`; foto dan berkas besar tidak disimpan di sana. Identitas hanya digunakan secara lokal dan tidak pernah dikirim ke feed komunitas.
    - Izin permanen yang ditolak menampilkan petunjuk dan tombol Pengaturan. Tidak ada izin kamera/mikrofon diminta saat instalasi untuk perekaman video; mikrofon dinonaktifkan.
+7. **Feed komunitas dan mode offline (Pertemuan 11)**:
+   - Pencarian memakai RxJS `debounceTime`, `distinctUntilChanged`, dan `switchMap`; pencarian yang sudah usang tidak dapat memperbarui hasil baru, dan subscription dilepas saat komponen ditutup.
+   - NetInfo menampilkan status koneksi. Daftar serta marker laporan komunitas yang pernah dimuat tetap tampil dari cache Zustand/AsyncStorage saat offline.
+   - Supabase Realtime bersifat opsional. Bila environment variables belum dikonfigurasi atau feed gagal, aplikasi tetap memakai data lokal. Initial fetch dan Realtime mencoba ulang dengan exponential backoff yang dibatasi, termasuk saat koneksi kembali.
+   - Hanya metadata laporan terpilih yang dikirim: ID, judul, deskripsi, kategori, severity, status, koordinat, dan waktu. Foto, path Vault, nama, nomor HP, dan NIK tidak dikirim. Karena kebijakan contoh hanya mengizinkan SELECT/INSERT, perubahan status dan penghapusan pada perangkat tidak mengubah atau menghapus salinan server.
+   - Pembuatan proyek Supabase, SQL RLS/grants, konfigurasi EAS preview, batas privasi, dan risiko anonymous insert dijelaskan di [docs/SUPABASE_REALTIME_SETUP.md](./docs/SUPABASE_REALTIME_SETUP.md). Jika dashboard meminta kartu/pembayaran, hentikan setup; mode lokal tetap berjalan.
+8. **Responsivitas dan mikro-interaksi (Pertemuan 12–13)**:
+   - Orientasi default tersedia, tetapi aplikasi mengunci portrait di layar biasa dan membuka rotasi hanya saat form laporan atau modal peta aktif. Form memakai `KeyboardAvoidingView`; form, peta, dan layar utama menyesuaikan ukuran melalui dimensi viewport.
+   - Reanimated memberi transisi masuk kartu/modal, umpan balik tekan, dan skeleton saat data/aset peta dimuat. Hasil profiling perangkat belum diukur; lihat [docs/ARCHITECT_AUDIT_P13.md](./docs/ARCHITECT_AUDIT_P13.md).
 
 ---
 
@@ -100,14 +112,15 @@ npm test
 
 > **Catatan Peta:** Peta tidak memakai Google Maps atau API key. Leaflet dibundel lokal; hanya tile OpenStreetMap yang memerlukan koneksi internet. Tile offline/prefetch tidak diaktifkan.
 
-> **Privasi & penyimpanan foto:** Foto dan watermark tersimpan lokal dalam folder privat aplikasi; Vault tidak menyediakan enkripsi foto. Watermark berisi lokasi dan waktu yang dapat mengidentifikasi aktivitas, jadi tinjau foto sebelum membagikannya. Nama dan nomor HP dilindungi Expo SecureStore. Pastikan pengguna memperoleh persetujuan pelapor sebelum mengambil atau mengirim foto.
+> **Privasi & penyimpanan foto:** Foto dan watermark tersimpan lokal dalam folder privat aplikasi; Vault tidak menyediakan enkripsi foto. Watermark berisi lokasi dan waktu yang dapat mengidentifikasi aktivitas, jadi tinjau foto sebelum membagikannya. Nama dan nomor HP dilindungi Expo SecureStore. Pastikan pengguna memperoleh persetujuan pelapor sebelum mengambil foto. Jika feed opsional diaktifkan, metadata dan koordinat laporan bersifat publik sesuai kebijakan Supabase; identitas dan foto tetap lokal.
 
 ## Status Validasi & Distribusi — Pertemuan 14
 
-- Pengujian Jest: **65 dari 65 tes lulus** pada pemeriksaan terakhir (`npm test -- --runInBand --coverage=false`).
-- TypeScript: `npx tsc --noEmit` berhasil.
-- Lint: `npm run lint` berhasil dengan satu peringatan format tipe array di `src/components/CategoryFilterBar.tsx`; tidak ada error lint.
+- Jest: **76/76 unit dan integration test lulus** (`npm test -- --runInBand`).
+- TypeScript: `npx tsc --noEmit` berhasil; lint: `npx expo lint` berhasil.
+- Expo compatibility: `npx expo install --check` melaporkan seluruh dependency up to date; Expo Doctor lulus **20/20 checks**.
+- Pemindaian penanda API key pada file terlacak tidak menemukan kecocokan. Nilai environment key tidak disimpan di repository.
 - Profiling 16 ms/60 FPS pada perangkat fisik belum dilakukan. Tidak ada angka FPS atau klaim bebas memory leak yang dilaporkan.
 - Profile EAS `preview` dikonfigurasi untuk menghasilkan APK internal. Berkas APK belum tersedia di repository saat laporan ini disusun. Untuk membuatnya, jalankan `npx eas-cli@latest build --platform android --profile preview`.
 - Repository: <https://github.com/Dianoctavian-003/Civic-Pulse>
-- Dataset laporan dan zona pada aplikasi masih berupa data contoh/simulasi; aplikasi belum terhubung ke backend untuk memverifikasi laporan warga.
+- Data demo dan lokal tetap bekerja tanpa backend. Feed komunitas dapat diaktifkan secara opsional mengikuti panduan setup; feed ini tidak memverifikasi kebenaran laporan dan anonymous insert memiliki risiko spam.

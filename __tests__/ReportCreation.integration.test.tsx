@@ -2,6 +2,30 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
+jest.mock('react-native-reanimated', () => {
+  const ReactLib = require('react');
+  const { View } = require('react-native');
+  const AnimatedView = ({
+    entering: _entering,
+    ...props
+  }: {
+    entering?: unknown;
+    [key: string]: unknown;
+  }) => ReactLib.createElement(View, props);
+  const transition = { duration: () => transition };
+  return {
+    __esModule: true,
+    default: { View: AnimatedView },
+    FadeIn: transition,
+    FadeInDown: transition,
+    cancelAnimation: jest.fn(),
+    useAnimatedStyle: (factory: () => object) => factory(),
+    useSharedValue: (value: number) => ({ value }),
+    withRepeat: (animation: number) => animation,
+    withTiming: (value: number) => value,
+  };
+});
+
 const mockRequestCameraPermission = jest.fn();
 const mockGetCameraPermission = jest.fn();
 const mockTakePicture = jest.fn();

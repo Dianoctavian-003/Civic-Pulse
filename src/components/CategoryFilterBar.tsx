@@ -8,9 +8,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { ThemeColors } from '../theme/colors';
 import { ReportCategory } from '../types/civic';
+import { createSearchPipeline } from '../utils/searchPipeline';
 
 interface CategoryFilterBarProps {
   activeCategory: ReportCategory | 'all';
@@ -19,10 +20,10 @@ interface CategoryFilterBarProps {
   theme: ThemeColors;
 }
 
-const CATEGORY_OPTIONS: Array<{
+const CATEGORY_OPTIONS: {
   key: ReportCategory | 'all';
   label: string;
-}> = [
+}[] = [
   { key: 'all', label: 'Semua' },
   { key: 'flooding', label: 'Banjir' },
   { key: 'road_damage', label: 'Jalan Rusak' },
@@ -51,11 +52,11 @@ export const CategoryFilterBar = React.memo(function CategoryFilterBar({
       return;
     }
 
-    const subscription = subject
-      .pipe(debounceTime(180), distinctUntilChanged())
-      .subscribe((query) => {
-        onSearchQueryChange(query);
-      });
+    const subscription = createSearchPipeline(
+      subject,
+      (query) => of(query),
+      (previous, current) => previous === current
+    ).subscribe(onSearchQueryChange);
 
     return () => {
       subscription.unsubscribe();

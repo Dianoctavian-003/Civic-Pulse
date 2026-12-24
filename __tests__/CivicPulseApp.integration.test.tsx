@@ -2,6 +2,48 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: {
+    addEventListener: jest.fn(),
+    fetch: jest.fn(),
+  },
+}));
+
+jest.mock('expo-screen-orientation', () => ({
+  OrientationLock: { PORTRAIT_UP: 'PORTRAIT_UP' },
+  lockAsync: jest.fn().mockResolvedValue(undefined),
+  unlockAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('react-native-reanimated', () => {
+  const ReactLib = require('react');
+  const { View } = require('react-native');
+  const AnimatedView = ({
+    entering: _entering,
+    ...props
+  }: {
+    entering?: unknown;
+    [key: string]: unknown;
+  }) => ReactLib.createElement(View, props);
+  const transition = { duration: () => transition };
+  return {
+    __esModule: true,
+    default: { View: AnimatedView },
+    FadeIn: transition,
+    FadeInDown: transition,
+    cancelAnimation: jest.fn(),
+    useAnimatedStyle: (factory: () => object) => factory(),
+    useSharedValue: (value: number) => ({ value }),
+    withRepeat: (animation: number) => animation,
+    withTiming: (value: number) => value,
+  };
+});
+
+jest.mock('../src/services/reportFeed', () => ({
+  createConfiguredReportFeed: jest.fn(() => null),
+}));
+
 const mockDeleteVaultPhoto = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('../src/services/documentVault', () => ({
@@ -17,6 +59,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import * as Location from 'expo-location';
 import React from 'react';
 import * as ReactNative from 'react-native';
@@ -184,6 +227,7 @@ const resetStore = () => {
     locationError: null,
     reports: INITIAL_CIVIC_REPORTS,
     userReports: [],
+    communityReports: [],
     disasterZones: INITIAL_DISASTER_ZONES,
     selectedReportId: null,
     activeCategoryFilter: 'all',
@@ -199,6 +243,13 @@ describe('Civic Pulse Integration Tests', () => {
     mockDeleteVaultPhoto.mockReset().mockResolvedValue(undefined);
     mockWebViewOnMessage = null;
     resetStore();
+    jest.mocked(NetInfo.fetch).mockResolvedValue({
+      type: 'unknown',
+      isConnected: true,
+      isInternetReachable: null,
+      details: null,
+    } as NetInfoState);
+    jest.mocked(NetInfo.addEventListener).mockImplementation(() => jest.fn());
     globalThis.fetch = jest.fn().mockResolvedValue({ ok: true } as Response);
   });
 
@@ -360,6 +411,7 @@ describe('Civic Pulse Integration Tests', () => {
 
     const { unmount } = await render(<App />);
     expect(screen.getByTestId('app-hydrating')).toBeTruthy();
+    expect(screen.getAllByTestId(/hydration-skeleton/)).toHaveLength(3);
     expect(screen.queryByTestId('civic-pulse-root')).toBeNull();
 
     await act(async () => {
@@ -369,6 +421,33 @@ describe('Civic Pulse Integration Tests', () => {
       expect(screen.getByTestId('civic-pulse-root')).toBeTruthy()
     );
     await unmount();
+  });
+
+  it('shows local-only network status and switches to the offline indicator', async () => {
+    let networkListener: ((state: NetInfoState) => void) | undefined;
+    jest.mocked(NetInfo.addEventListener).mockImplementation((listener) => {
+      networkListener = listener;
+      return jest.fn();
+    });
+
+    await render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId('connectivity-status')).toHaveTextContent(
+        /Online · hanya data lokal/
+      );
+    });
+
+    await act(async () => {
+      networkListener?.({
+        type: 'none',
+        isConnected: false,
+        isInternetReachable: false,
+        details: null,
+      } as NetInfoState);
+    });
+    expect(screen.getByTestId('connectivity-status')).toHaveTextContent(
+      /Offline · laporan lokal tetap tersedia/
+    );
   });
 
   it('upvotes a report and reflects the updated count in both UI and Zustand store', async () => {

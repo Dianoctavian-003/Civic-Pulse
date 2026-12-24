@@ -1,6 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  FadeInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { ThemeColors } from '../theme/colors';
 import {
   ReportCategory,
@@ -54,6 +60,11 @@ export const ReportCard = React.memo(function ReportCard({
   onDelete,
   theme,
 }: ReportCardProps) {
+  const pressScale = useSharedValue(1);
+  const pressAnimationStyle = useAnimatedStyle(
+    () => ({ transform: [{ scale: pressScale.value }] }),
+    []
+  );
   const severityStyle = theme.severityBadges[report.severity];
   const categoryColor = theme.categoryColors[report.category];
 
@@ -75,6 +86,12 @@ export const ReportCard = React.memo(function ReportCard({
   const handleDelete = useCallback(() => {
     onDelete(report.id);
   }, [onDelete, report.id]);
+  const handlePressIn = useCallback(() => {
+    pressScale.value = withTiming(0.985, { duration: 90 });
+  }, [pressScale]);
+  const handlePressOut = useCallback(() => {
+    pressScale.value = withTiming(1, { duration: 120 });
+  }, [pressScale]);
 
   const statusAppearance =
     report.status === 'resolved'
@@ -102,10 +119,15 @@ export const ReportCard = React.memo(function ReportCard({
             };
 
   return (
-    <>
+    <Animated.View
+      entering={FadeInDown.duration(160)}
+      style={pressAnimationStyle}
+    >
       <Pressable
         testID={`report-card-${report.id}`}
         onPress={handleSelect}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
         style={({ pressed }) => [
           styles.card,
           {
@@ -281,7 +303,7 @@ export const ReportCard = React.memo(function ReportCard({
           ) : null}
         </View>
       </Pressable>
-    </>
+    </Animated.View>
   );
 });
 
@@ -404,6 +426,5 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.72,
-    transform: [{ scale: 0.98 }],
   },
 });
