@@ -12,7 +12,9 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CategoryFilterBar } from './src/components/CategoryFilterBar';
-import { CivicMapSection } from './src/components/CivicMapSection';
+import { CivicMapModal } from './src/components/CivicMapModal';
+import type { CivicMapViewport } from './src/components/CivicMapSection';
+import { CivicMapPreview } from './src/components/CivicMapPreview';
 import { DocumentVaultModal } from './src/components/DocumentVaultModal';
 import { GeofenceBanner } from './src/components/GeofenceBanner';
 import { ReportCard } from './src/components/ReportCard';
@@ -91,6 +93,8 @@ function CivicPulseScreen() {
     refreshCurrentLocation,
   } = useLocationTracking();
   const [searchQuery, setSearchQuery] = useState('');
+  const [isMapModalVisible, setIsMapModalVisible] = useState(false);
+  const [mapViewport, setMapViewport] = useState<CivicMapViewport | null>(null);
   const [isReportModalVisible, setIsReportModalVisible] = useState(false);
   const [isVaultModalVisible, setIsVaultModalVisible] = useState(false);
   const [isResetActive, setIsResetActive] = useState(false);
@@ -197,8 +201,20 @@ function CivicPulseScreen() {
     setIsReportModalVisible(true);
   }, []);
 
+  const handleOpenMapModal = useCallback(() => {
+    setIsMapModalVisible(true);
+  }, []);
+
   const handleOpenVaultModal = useCallback(() => {
     setIsVaultModalVisible(true);
+  }, []);
+
+  const handleCloseMapModal = useCallback(() => {
+    setIsMapModalVisible(false);
+  }, []);
+
+  const handleMapViewportChange = useCallback((viewport: CivicMapViewport) => {
+    setMapViewport(viewport);
   }, []);
 
   const handleCloseReportModal = useCallback(() => {
@@ -544,17 +560,17 @@ function CivicPulseScreen() {
           theme={theme}
         />
 
-        <CivicMapSection
-          userCoords={userCoords}
-          reports={filteredReports}
-          zones={disasterZones}
-          selectedReportId={selectedReportId}
-          trackingConfig={trackingConfig}
-          isTracking={isTracking}
-          isSimulated={isSimulated}
-          onSelectReport={selectReport}
-          theme={theme}
-        />
+        {!isMapModalVisible ? (
+          <CivicMapPreview
+            userCoords={userCoords}
+            reportCount={filteredReports.length}
+            zoneCount={disasterZones.length}
+            trackingConfig={trackingConfig}
+            isTracking={isTracking}
+            theme={theme}
+            onPress={handleOpenMapModal}
+          />
+        ) : null}
 
         <CategoryFilterBar
           activeCategory={activeCategoryFilter}
@@ -620,6 +636,7 @@ function CivicPulseScreen() {
       geofenceAlerts,
       handleClearSelection,
       handleOpenReportModal,
+      handleOpenMapModal,
       handleOpenVaultModal,
       handleReset,
       handleSearchQueryChange,
@@ -627,6 +644,7 @@ function CivicPulseScreen() {
       handleToggleTracking,
       insideZonesCount,
       isResetActive,
+      isMapModalVisible,
       isSimulated,
       isTracking,
       locationError,
@@ -776,6 +794,21 @@ function CivicPulseScreen() {
         theme={theme}
         onClose={handleCloseVaultModal}
         onPhotoDeleted={handlePhotoDeleted}
+      />
+      <CivicMapModal
+        visible={isMapModalVisible}
+        onClose={handleCloseMapModal}
+        userCoords={userCoords}
+        reports={filteredReports}
+        zones={disasterZones}
+        selectedReportId={selectedReportId}
+        trackingConfig={trackingConfig}
+        isTracking={isTracking}
+        viewport={mapViewport}
+        onViewportChange={handleMapViewportChange}
+        isSimulated={isSimulated}
+        onSelectReport={selectReport}
+        theme={theme}
       />
     </SafeAreaView>
   );

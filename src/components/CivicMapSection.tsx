@@ -30,10 +30,17 @@ interface MapWebViewHandle {
   injectJavaScript: (script: string) => void;
 }
 
+export interface CivicMapViewport {
+  center: Coordinates;
+  zoom: number;
+}
+
 type CivicWebViewProps = WebViewSharedProps & {
   userAgent: string;
   domStorageEnabled: boolean;
   scrollEnabled: boolean;
+  bounces?: boolean;
+  overScrollMode?: 'always' | 'content' | 'never';
 };
 
 type CivicWebViewComponent = React.ForwardRefExoticComponent<
@@ -43,13 +50,15 @@ type CivicWebViewComponent = React.ForwardRefExoticComponent<
 // The package's cross-platform declaration collapses platform props to `never`.
 const TypedWebView = WebView as unknown as CivicWebViewComponent;
 
-interface CivicMapSectionProps {
+export interface CivicMapSectionProps {
   userCoords: Coordinates | null;
   reports: ReportWithDistance[];
   zones: DisasterZone[];
   selectedReportId: string | null;
   trackingConfig: AdaptiveTrackingConfig;
   isTracking: boolean;
+  viewport: CivicMapViewport | null;
+  onViewportChange: (viewport: CivicMapViewport) => void;
   isSimulated?: boolean;
   onSelectReport: (reportId: string) => void;
   theme: ThemeColors;
@@ -93,24 +102,66 @@ interface MapPayload {
 }
 
 type MapWebViewMessage =
-  | { type: 'map-ready' }
+  | { type: 'map-ready'; center: Coordinates; zoom: number }
   | { type: 'map-error' }
   | { type: 'tile-offline' }
   | { type: 'tile-online' }
+  | { type: 'viewport-changed'; center: Coordinates; zoom: number }
   | { type: 'report-selected'; reportId: string };
+
+function isCoordinates(value: unknown): value is Coordinates {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  return (
+    'latitude' in value &&
+    typeof value.latitude === 'number' &&
+    Number.isFinite(value.latitude) &&
+    value.latitude >= -90 &&
+    value.latitude <= 90 &&
+    'longitude' in value &&
+    typeof value.longitude === 'number' &&
+    Number.isFinite(value.longitude) &&
+    value.longitude >= -180 &&
+    value.longitude <= 180
+  );
+}
 
 function isMapWebViewMessage(value: unknown): value is MapWebViewMessage {
   if (typeof value !== 'object' || value === null || !('type' in value)) {
     return false;
   }
 
+  if (value.type === 'map-ready') {
+    return (
+      'center' in value &&
+      isCoordinates(value.center) &&
+      'zoom' in value &&
+      typeof value.zoom === 'number' &&
+      Number.isFinite(value.zoom) &&
+      value.zoom >= 0 &&
+      value.zoom <= 19
+    );
+  }
+
   if (
-    value.type === 'map-ready' ||
     value.type === 'map-error' ||
     value.type === 'tile-offline' ||
     value.type === 'tile-online'
   ) {
     return true;
+  }
+
+  if (value.type === 'viewport-changed') {
+    return (
+      'center' in value &&
+      isCoordinates(value.center) &&
+      'zoom' in value &&
+      typeof value.zoom === 'number' &&
+      Number.isFinite(value.zoom) &&
+      value.zoom >= 0 &&
+      value.zoom <= 19
+    );
   }
 
   return (
@@ -145,6 +196,8 @@ export const CivicMapSection = React.memo(function CivicMapSection({
   selectedReportId,
   trackingConfig,
   isTracking,
+  viewport,
+  onViewportChange,
   isSimulated = false,
   onSelectReport,
   theme,
@@ -155,6 +208,10 @@ export const CivicMapSection = React.memo(function CivicMapSection({
   ]);
   const mapRef = useRef<MapWebViewHandle | null>(null);
   const pendingCenterRef = useRef<Coordinates | null>(null);
+  const pendingViewportRestoreRef = useRef(false);
+  const skipAutoCenterRef = useRef(false);
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
   const isMountedRef = useRef(true);
   const [isWebViewReady, setIsWebViewReady] = useState(false);
   const [isMapUnavailable, setIsMapUnavailable] = useState(false);
@@ -290,6 +347,12 @@ export const CivicMapSection = React.memo(function CivicMapSection({
     mapRef.current?.injectJavaScript(
       `window.renderCivicMapData(${serializedMapData}); true;`
     );
+    if (pendingViewportRestoreRef.current && viewportRef.current) {
+      pendingViewportRestoreRef.current = false;
+      mapRef.current?.injectJavaScript(
+        `window.restoreCivicMapViewport(${JSON.stringify(viewportRef.current)}); true;`
+      );
+    }
   }, [isWebViewReady, serializedMapData]);
 
   useEffect(() => {
@@ -302,10 +365,19 @@ export const CivicMapSection = React.memo(function CivicMapSection({
   }, [injectCenter, isWebViewReady]);
 
   useEffect(() => {
-    if (isTracking && userCoords && !selectedReport) {
-      injectCenter(userCoords);
+    if (!isWebViewReady) {
+      return;
     }
-  }, [injectCenter, isTracking, selectedReport, userCoords]);
+    if (!isTracking || !userCoords || selectedReport) {
+      skipAutoCenterRef.current = false;
+      return;
+    }
+    if (skipAutoCenterRef.current) {
+      skipAutoCenterRef.current = false;
+      return;
+    }
+    injectCenter(userCoords);
+  }, [injectCenter, isTracking, isWebViewReady, selectedReport, userCoords]);
 
   const handleRecenter = useCallback(() => {
     injectCenter(
@@ -347,6 +419,15 @@ export const CivicMapSection = React.memo(function CivicMapSection({
       switch (message.type) {
         case 'map-ready':
           setIsMapUnavailable(false);
+          if (viewportRef.current) {
+            pendingViewportRestoreRef.current = true;
+            skipAutoCenterRef.current = true;
+          } else {
+            onViewportChange({
+              center: message.center,
+              zoom: message.zoom,
+            });
+          }
           setIsWebViewReady(true);
           break;
         case 'map-error':
@@ -359,12 +440,18 @@ export const CivicMapSection = React.memo(function CivicMapSection({
         case 'tile-online':
           setIsTileOffline(false);
           break;
+        case 'viewport-changed':
+          onViewportChange({
+            center: message.center,
+            zoom: message.zoom,
+          });
+          break;
         case 'report-selected':
           onSelectReport(message.reportId);
           break;
       }
     },
-    [onSelectReport]
+    [onSelectReport, onViewportChange]
   );
 
   const handleWebViewError = useCallback(() => {
@@ -463,7 +550,9 @@ export const CivicMapSection = React.memo(function CivicMapSection({
           originWhitelist={['*']}
           javaScriptEnabled
           domStorageEnabled
-          scrollEnabled={false}
+          scrollEnabled
+          bounces={false}
+          overScrollMode="never"
           onMessage={handleWebViewMessage}
           onError={handleWebViewError}
         />
@@ -581,12 +670,8 @@ export const CivicMapSection = React.memo(function CivicMapSection({
 
 const styles = StyleSheet.create({
   container: {
-    height: 210,
-    marginHorizontal: 16,
-    marginTop: 10,
-    borderRadius: 16,
+    flex: 1,
     overflow: 'hidden',
-    borderWidth: 1,
   },
   map: {
     flex: 1,

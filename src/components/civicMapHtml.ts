@@ -78,6 +78,10 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
         function initializeMap() {
           if (disposed) return;
           map = L.map('map', {
+            dragging: true,
+            touchZoom: true,
+            doubleClickZoom: true,
+            scrollWheelZoom: true,
             zoomControl: false,
             attributionControl: false,
             preferCanvas: true
@@ -97,6 +101,18 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
             if (offline === value) return;
             offline = value;
             send({ type: value ? 'tile-offline' : 'tile-online' });
+          }
+
+          function sendViewport() {
+            var center = map.getCenter();
+            send({
+              type: 'viewport-changed',
+              center: {
+                latitude: center.lat,
+                longitude: center.lng
+              },
+              zoom: map.getZoom()
+            });
           }
 
           function scheduleOfflineCheck() {
@@ -136,6 +152,8 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
           });
           tileLayer.addTo(map);
           scheduleOfflineCheck();
+          map.on('moveend', sendViewport);
+          map.on('zoomend', sendViewport);
 
           function popupContent(report) {
             var content = document.createElement('div');
@@ -333,6 +351,14 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
             );
           };
 
+          window.restoreCivicMapViewport = function (viewport) {
+            map.setView(
+              [viewport.center.latitude, viewport.center.longitude],
+              viewport.zoom,
+              { animate: false }
+            );
+          };
+
           window.retryCivicMapTiles = function () {
             setOffline(false);
             successfulTiles = 0;
@@ -342,7 +368,15 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
             tileLayer.redraw();
           };
 
-          send({ type: 'map-ready' });
+          var center = map.getCenter();
+          send({
+            type: 'map-ready',
+            center: {
+              latitude: center.lat,
+              longitude: center.lng
+            },
+            zoom: map.getZoom()
+          });
         }
 
         initializeMap();

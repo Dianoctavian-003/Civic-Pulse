@@ -26,6 +26,8 @@ src/
 │   ├── documentVault.ts        # File persisten foto laporan pada documentDirectory/vault
 │   └── reporterIdentity.ts     # Nama dan nomor HP di Expo SecureStore
 └── components/
+    ├── CivicMapPreview.tsx     # Pratinjau native ringan, tanpa WebView/gestur peta
+    ├── CivicMapModal.tsx       # Modal peta layar penuh dengan SafeArea dan kontrol tutup
     ├── CivicMapSection.tsx     # Leaflet di WebView + marker laporan + lingkaran geofence
     ├── ReportCreationModal.tsx # Kamera JIT, formulir laporan, dan watermark yang diraster ke foto
     └── DocumentVaultModal.tsx  # Daftar, pratinjau, dan penghapusan foto lokal
@@ -36,7 +38,10 @@ src/
 
 ### Fitur Utama Pertemuan 9
 1. **Konfigurasi LBS & Peta (Leaflet, WebView, dan OpenStreetMap)**:
-   - Leaflet dirender dalam `react-native-webview`; tile raster menggunakan endpoint HTTPS OpenStreetMap tanpa API key.
+   - Layar utama menampilkan pratinjau native ringan yang tidak menangkap gestur peta; tombol **Ketuk untuk memperbesar** membuka modal peta layar penuh.
+   - Hanya modal yang memasang `react-native-webview` Leaflet. WebView dilepas beserta listener-nya saat modal ditutup, lalu dibuat ulang saat dibuka berikutnya. Ini menghindari dua WebView aktif, dengan konsekuensi tile dimuat ulang dan zoom/posisi peta tidak dipertahankan saat modal dibuka kembali.
+   - Peta penuh mendukung geser, pinch zoom, dan double-tap zoom; ukuran modal mengikuti `useWindowDimensions` agar menyesuaikan rotasi layar. Tombol tutup berada dalam SafeArea dan Back Android menutup modal.
+   - Tile raster menggunakan endpoint HTTPS OpenStreetMap tanpa API key.
    - Marker laporan menampilkan kode kategori dan warna tingkat keparahan; laporan terpilih, lingkaran geofence, marker lokasi, tap marker, dan tombol pusatkan dikelola tanpa mengubah hook GPS atau store.
    - Leaflet 1.9.4 (JavaScript dan CSS) dibundel lokal bersama aplikasi, sehingga halaman peta dan interaksi laporan tetap dapat dibuka tanpa koneksi internet.
    - Tile OSM memakai gaya raster standar pada tema terang dan filter CSS khusus tile pada tema gelap. Atribusi `© OpenStreetMap contributors` selalu terlihat.

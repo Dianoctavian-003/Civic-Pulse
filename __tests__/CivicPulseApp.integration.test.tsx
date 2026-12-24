@@ -13,6 +13,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import React from 'react';
 import * as ReactNative from 'react-native';
@@ -75,6 +76,7 @@ jest.mock('react-native-webview', () => {
         testID?: string;
         source?: { html?: string };
         userAgent?: string;
+        scrollEnabled?: boolean;
         onMessage?: (event: { nativeEvent: { data: string } }) => void;
       },
       ref: React.ForwardedRef<{ injectJavaScript: (script: string) => void }>
@@ -88,7 +90,13 @@ jest.mock('react-native-webview', () => {
         const onMessage = props.onMessage ?? null;
         mockWebViewOnMessage = onMessage;
         onMessage?.({
-          nativeEvent: { data: JSON.stringify({ type: 'map-ready' }) },
+          nativeEvent: {
+            data: JSON.stringify({
+              type: 'map-ready',
+              center: { latitude: -7.8014, longitude: 110.3647 },
+              zoom: 13,
+            }),
+          },
         });
         return () => {
           if (mockWebViewOnMessage === onMessage) {
@@ -101,6 +109,7 @@ jest.mock('react-native-webview', () => {
           testID={props.testID}
           accessibilityLabel={props.userAgent}
           accessibilityHint={props.source?.html ?? ''}
+          scrollEnabled={props.scrollEnabled}
         />
       );
     }
@@ -131,6 +140,13 @@ jest.mock('expo-location', () => ({
 }));
 
 const mockedLocation = jest.mocked(Location);
+
+async function openFullscreenMap(): Promise<void> {
+  await fireEvent.press(screen.getByTestId('open-fullscreen-map-button'));
+  await waitFor(() =>
+    expect(screen.getByTestId('civic-map-view')).toBeTruthy()
+  );
+}
 
 const resetStore = () => {
   useCivicStore.setState({
@@ -175,9 +191,17 @@ describe('Civic Pulse Integration Tests', () => {
     expect(
       screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
     ).toBeTruthy();
+    expect(
+      screen.getByTestId('open-fullscreen-map-button').props.accessibilityHint
+    ).toBe('Membuka peta interaktif layar penuh');
+    expect(screen.getByText('Ketuk untuk memperbesar')).toBeTruthy();
+    expect(screen.queryByTestId('civic-map-view')).toBeNull();
+
+    await openFullscreenMap();
     expect(screen.getByTestId('civic-map-section')).toBeTruthy();
     const mapView = screen.getByTestId('civic-map-view');
     expect(mapView.props.accessibilityLabel).toBe('CivicPulse/1.0');
+    expect(mapView.props.scrollEnabled).toBe(true);
     expect(mapView.props.accessibilityHint).toContain(
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
     );
@@ -191,6 +215,8 @@ describe('Civic Pulse Integration Tests', () => {
     expect(mapView.props.accessibilityHint).not.toContain('unpkg.com');
     expect(mapView.props.accessibilityHint).toContain('L.divIcon');
     expect(mapView.props.accessibilityHint).toContain('L.circle(');
+    expect(mapView.props.accessibilityHint).toContain('touchZoom: true');
+    expect(mapView.props.accessibilityHint).toContain('doubleClickZoom: true');
     expect(mapView.props.accessibilityHint).toContain('Lokasi Saya');
     expect(screen.getByTestId('map-attribution-badge')).toHaveTextContent(
       '© OpenStreetMap contributors'
@@ -204,6 +230,7 @@ describe('Civic Pulse Integration Tests', () => {
 
   it('unregisters the WebView message listener on unmount', async () => {
     const { unmount } = await render(<App />);
+    await openFullscreenMap();
     await waitFor(() =>
       expect(screen.getByTestId('civic-map-view')).toBeTruthy()
     );
@@ -212,6 +239,94 @@ describe('Civic Pulse Integration Tests', () => {
     await unmount();
 
     expect(mockWebViewOnMessage).toBeNull();
+  });
+
+  it('opens the full-screen map and closes it from the safe-area X button', async () => {
+    await render(<App />);
+    expect(screen.queryByTestId('civic-map-view')).toBeNull();
+
+    await openFullscreenMap();
+    const closeButton = screen.getByTestId('close-fullscreen-map-button');
+    expect(closeButton.props.accessibilityLabel).toBe('Tutup peta');
+    expect(StyleSheet.flatten(closeButton.props.style)).toMatchObject({
+      width: 48,
+      height: 48,
+    });
+    expect(screen.getByTestId('map-attribution-badge')).toHaveTextContent(
+      '© OpenStreetMap contributors'
+    );
+
+    await fireEvent.press(screen.getByTestId('recenter-map-button'));
+    expect(
+      mockWebViewInjectJavaScript.mock.calls.some(([script]) =>
+        script.includes('window.centerCivicMap')
+      )
+    ).toBe(true);
+
+    await fireEvent.press(closeButton);
+    await waitFor(() => {
+      expect(screen.queryByTestId('civic-map-view')).toBeNull();
+    });
+    expect(mockWebViewOnMessage).toBeNull();
+    expect(screen.getByTestId('open-fullscreen-map-button')).toBeTruthy();
+  });
+
+  it('closes the full-screen map through Android Back handling', async () => {
+    await render(<App />);
+    await openFullscreenMap();
+
+    const modal = screen.getByTestId('civic-map-fullscreen-modal');
+    await act(async () => {
+      modal.props.onRequestClose();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('civic-map-view')).toBeNull();
+    });
+    expect(mockWebViewOnMessage).toBeNull();
+  });
+
+  it('restores the full-screen map viewport after closing and reopening in-session', async () => {
+    await render(<App />);
+    await openFullscreenMap();
+
+    await act(async () => {
+      mockWebViewOnMessage?.({
+        nativeEvent: {
+          data: JSON.stringify({
+            type: 'viewport-changed',
+            center: { latitude: 12.3456, longitude: 78.9012 },
+            zoom: 8,
+          }),
+        },
+      });
+    });
+
+    await fireEvent.press(screen.getByTestId('close-fullscreen-map-button'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('civic-map-view')).toBeNull();
+    });
+    expect(mockWebViewOnMessage).toBeNull();
+
+    mockWebViewInjectJavaScript.mockClear();
+    await openFullscreenMap();
+    await waitFor(() => {
+      expect(
+        mockWebViewInjectJavaScript.mock.calls.some(([script]) =>
+          script.includes(
+            'window.restoreCivicMapViewport({"center":{"latitude":12.3456,"longitude":78.9012},"zoom":8}); true;'
+          )
+        )
+      ).toBe(true);
+    });
+
+    const position = JSON.stringify({
+      center: { latitude: 12.3456, longitude: 78.9012 },
+      zoom: 8,
+    });
+    expect(JSON.stringify(useCivicStore.getState())).not.toContain(position);
+    const persistedStore = await AsyncStorage.getItem('civic-pulse-store');
+    expect(persistedStore ?? '').not.toContain(position);
   });
 
   it('waits for persisted preferences before rendering the themed screen', async () => {
@@ -246,6 +361,7 @@ describe('Civic Pulse Integration Tests', () => {
 
   it('selects a report when its Leaflet marker sends a tap event', async () => {
     await render(<App />);
+    await openFullscreenMap();
 
     await act(async () => {
       mockWebViewOnMessage?.({
@@ -363,6 +479,7 @@ describe('Civic Pulse Integration Tests', () => {
     });
 
     const { unmount } = await render(<App />);
+    await openFullscreenMap();
 
     await fireEvent.press(screen.getByTestId('tracking-toggle-button'));
 
@@ -593,6 +710,7 @@ describe('Civic Pulse Integration Tests', () => {
 
   it('shows an offline tile banner and retries OSM tiles after WebView errors', async () => {
     await render(<App />);
+    await openFullscreenMap();
 
     await act(async () => {
       mockWebViewOnMessage?.({
@@ -610,6 +728,7 @@ describe('Civic Pulse Integration Tests', () => {
 
   it('shows the selectable radar fallback if the Leaflet WebView fails', async () => {
     await render(<App />);
+    await openFullscreenMap();
 
     await act(async () => {
       mockWebViewOnMessage?.({
@@ -631,6 +750,7 @@ describe('Civic Pulse Integration Tests', () => {
 
     try {
       await render(<App />);
+      await openFullscreenMap();
 
       // Initial render follows system dark scheme
       expect(
