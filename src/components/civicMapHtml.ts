@@ -31,6 +31,8 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
       .civic-marker span { transform: rotate(45deg); }
       .civic-marker.selected {
         outline: 3px solid var(--selected-ring);
+      }
+      .civic-marker.selected:not(.resolved) {
         background: var(--selected-color);
       }
       .leaflet-popup-content-wrapper { border-radius: 8px; }
@@ -172,12 +174,16 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
           }
 
           function reportIcon(report, selected) {
-            var markerColor = selected
-              ? colors.selectedMarkerBg
-              : colors.severityColors[report.severity];
+            var isResolved = report.status === 'resolved';
+            var markerColor = isResolved
+              ? colors.resolvedMarkerBg
+              : selected
+                ? colors.selectedMarkerBg
+                : colors.severityColors[report.severity];
             var html =
               '<div class="civic-marker' +
               (selected ? ' selected' : '') +
+              (isResolved ? ' resolved' : '') +
               '" style="--marker-color:' +
               markerColor +
               ';--marker-border:' +
@@ -224,6 +230,7 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
                 report.distance,
                 report.category,
                 report.severity,
+                report.status,
                 report.coordinate,
                 report.categoryLabel,
                 report.categoryCode,
@@ -231,6 +238,7 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
                 colors.markerBorder,
                 colors.selectedMarkerRing,
                 colors.selectedMarkerBg,
+                colors.resolvedMarkerBg,
                 colors.severityColors[report.severity]
               ]);
               var entry = reports.get(report.id);

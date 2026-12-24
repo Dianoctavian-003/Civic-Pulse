@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   ListRenderItem,
   Pressable,
@@ -19,8 +20,10 @@ import { DocumentVaultModal } from './src/components/DocumentVaultModal';
 import { GeofenceBanner } from './src/components/GeofenceBanner';
 import { ReportCard } from './src/components/ReportCard';
 import { ReportCreationModal } from './src/components/ReportCreationModal';
+import { ReportStatusModal } from './src/components/ReportStatusModal';
 import { DEFAULT_MAP_CENTER } from './src/data/mockCivicData';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
+import { deleteVaultPhoto } from './src/services/documentVault';
 import {
   selectActiveCategoryFilter,
   selectDisasterZones,
@@ -34,10 +37,15 @@ import {
   selectThemePreference,
   selectTrackingConfig,
   selectUserLocation,
+  selectUserReports,
   useCivicStore,
 } from './src/store/useCivicStore';
 import { resolveThemeColors } from './src/theme/colors';
-import { CivicReport, ReportWithDistance } from './src/types/civic';
+import {
+  CivicReport,
+  ReportWithDistance,
+  UserReportStatus,
+} from './src/types/civic';
 import {
   enrichAndSortReportsByDistance,
   evaluateDisasterGeofences,
@@ -70,6 +78,7 @@ function CivicPulseScreen() {
   const trackingConfig = useCivicStore(selectTrackingConfig);
   const locationError = useCivicStore(selectLocationError);
   const reports = useCivicStore(selectReports);
+  const userReports = useCivicStore(selectUserReports);
   const disasterZones = useCivicStore(selectDisasterZones);
   const selectedReportId = useCivicStore(selectSelectedReportId);
   const activeCategoryFilter = useCivicStore(selectActiveCategoryFilter);
@@ -85,6 +94,10 @@ function CivicPulseScreen() {
   );
   const resetDemoData = useCivicStore((state) => state.resetDemoData);
   const addReport = useCivicStore((state) => state.addReport);
+  const updateUserReportStatus = useCivicStore(
+    (state) => state.updateUserReportStatus
+  );
+  const removeUserReport = useCivicStore((state) => state.removeUserReport);
   const removeReportPhoto = useCivicStore((state) => state.removeReportPhoto);
 
   const {
@@ -96,6 +109,7 @@ function CivicPulseScreen() {
   const [isMapModalVisible, setIsMapModalVisible] = useState(false);
   const [mapViewport, setMapViewport] = useState<CivicMapViewport | null>(null);
   const [isReportModalVisible, setIsReportModalVisible] = useState(false);
+  const [statusReportId, setStatusReportId] = useState<string | null>(null);
   const [isVaultModalVisible, setIsVaultModalVisible] = useState(false);
   const [isResetActive, setIsResetActive] = useState(false);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
@@ -139,6 +153,10 @@ function CivicPulseScreen() {
       );
     });
   }, [activeCategoryFilter, searchQuery, sortedReports]);
+  const userReportIds = useMemo(
+    () => new Set(userReports.map((report) => report.id)),
+    [userReports]
+  );
 
   const geofenceAlerts = useMemo(() => {
     const referenceCoords = userCoords ?? DEFAULT_MAP_CENTER;
@@ -154,6 +172,10 @@ function CivicPulseScreen() {
     () =>
       sortedReports.find((report) => report.id === selectedReportId) ?? null,
     [selectedReportId, sortedReports]
+  );
+  const statusReport = useMemo(
+    () => userReports.find((report) => report.id === statusReportId) ?? null,
+    [statusReportId, userReports]
   );
 
   const handleToggleTheme = useCallback(() => {
@@ -178,7 +200,9 @@ function CivicPulseScreen() {
   const handleReset = useCallback(() => {
     resetDemoData();
     setIsResetActive(true);
-    setResetMessage('Data dikembalikan ke awal');
+    setResetMessage(
+      'Data contoh dikembalikan; laporan Anda tetap tersimpan.'
+    );
     if (resetTimerRef.current) {
       clearTimeout(resetTimerRef.current);
     }
@@ -243,6 +267,77 @@ function CivicPulseScreen() {
     [removeReportPhoto]
   );
 
+  const handleRequestUserReportStatus = useCallback(
+    (reportId: string) => {
+      if (userReports.some((report) => report.id === reportId)) {
+        setStatusReportId(reportId);
+      }
+    },
+    [userReports]
+  );
+
+  const handleSelectUserReportStatus = useCallback(
+    (reportId: string, status: UserReportStatus) => {
+      updateUserReportStatus(reportId, status);
+      setStatusReportId(null);
+    },
+    [updateUserReportStatus]
+  );
+
+  const handleCloseStatusModal = useCallback(() => {
+    setStatusReportId(null);
+  }, []);
+
+  const handleConfirmedUserReportDeletion = useCallback(
+    async (reportId: string) => {
+      const report = userReports.find((item) => item.id === reportId);
+      if (!report) {
+        return;
+      }
+
+      removeUserReport(reportId);
+      if (!report.photoUri) {
+        return;
+      }
+
+      try {
+        const fileName = report.photoUri.split('/').pop();
+        if (!report.photoUri.includes('/vault/') || !fileName) {
+          throw new Error('The report photo is not a valid Vault file.');
+        }
+        await deleteVaultPhoto(fileName);
+      } catch (error) {
+        console.error('Unable to delete the photo linked to a report.', error);
+        Alert.alert(
+          'Laporan dihapus',
+          'Foto terkait tidak dapat dihapus dari Document Vault. Anda dapat menghapusnya secara manual melalui Vault.'
+        );
+      }
+    },
+    [removeUserReport, userReports]
+  );
+
+  const handleRequestUserReportDeletion = useCallback(
+    (reportId: string) => {
+      if (!userReports.some((report) => report.id === reportId)) {
+        return;
+      }
+      Alert.alert(
+        'Hapus laporan?',
+        'Laporan ini akan dihapus. Foto terkait juga akan dihapus dari Document Vault.',
+        [
+          { text: 'Batal', style: 'cancel' },
+          {
+            text: 'Hapus',
+            style: 'destructive',
+            onPress: () => void handleConfirmedUserReportDeletion(reportId),
+          },
+        ]
+      );
+    },
+    [handleConfirmedUserReportDeletion, userReports]
+  );
+
   const handleClearSelection = useCallback(() => {
     selectReport(null);
   }, [selectReport]);
@@ -252,12 +347,23 @@ function CivicPulseScreen() {
       <ReportCard
         report={item}
         isSelected={item.id === selectedReportId}
+        isUserReport={userReportIds.has(item.id)}
         onSelect={selectReport}
         onUpvote={upvoteReport}
+        onRequestStatusChange={handleRequestUserReportStatus}
+        onDelete={handleRequestUserReportDeletion}
         theme={theme}
       />
     ),
-    [selectReport, selectedReportId, theme, upvoteReport]
+    [
+      handleRequestUserReportDeletion,
+      handleRequestUserReportStatus,
+      selectReport,
+      selectedReportId,
+      theme,
+      upvoteReport,
+      userReportIds,
+    ]
   );
 
   const keyExtractor = useCallback(
@@ -376,6 +482,7 @@ function CivicPulseScreen() {
             ]}
             accessibilityRole="button"
             accessibilityLabel="Reset data ke awal"
+            accessibilityHint="Mengembalikan data contoh tanpa menghapus laporan buatan Anda."
             accessibilityState={{ selected: isResetActive }}
           >
             <Ionicons
@@ -794,6 +901,12 @@ function CivicPulseScreen() {
         theme={theme}
         onClose={handleCloseVaultModal}
         onPhotoDeleted={handlePhotoDeleted}
+      />
+      <ReportStatusModal
+        report={statusReport}
+        theme={theme}
+        onClose={handleCloseStatusModal}
+        onSelectStatus={handleSelectUserReportStatus}
       />
       <CivicMapModal
         visible={isMapModalVisible}

@@ -189,6 +189,97 @@ describe('useCivicStore', () => {
     expect(selectIsSimulated(nextState)).toBe(false);
   });
 
+  it('persists user report status changes and keeps user reports on demo reset', async () => {
+    const report = {
+      id: 'user-report-status',
+      title: 'Lampu jalan mati',
+      description: 'Lampu di persimpangan tidak menyala.',
+      category: 'streetlight_out' as const,
+      severity: 'medium' as const,
+      status: 'pending' as const,
+      coordinate: { latitude: -7.8, longitude: 110.3 },
+      address: '-7.80000, 110.30000',
+      reportedAt: '2026-12-24T06:00:00.000Z',
+      reporterName: 'Pelapor',
+      upvotes: 0,
+    };
+    useCivicStore.getState().addReport(report);
+    useCivicStore.getState().selectReport(report.id);
+    useCivicStore.getState().updateUserReportStatus(report.id, 'resolved');
+
+    expect(
+      selectUserReports(useCivicStore.getState()).find(
+        (item) => item.id === report.id
+      )?.status
+    ).toBe('resolved');
+    expect(
+      selectReports(useCivicStore.getState()).find(
+        (item) => item.id === report.id
+      )?.status
+    ).toBe('resolved');
+
+    const persistedValue = await AsyncStorage.getItem('civic-pulse-store');
+    expect(
+      JSON.parse(persistedValue!).state.userReports[0].status
+    ).toBe('resolved');
+
+    const initialReportStatus = INITIAL_CIVIC_REPORTS.find(
+      (item) => item.id === 'rep-001'
+    )?.status;
+    useCivicStore.getState().updateUserReportStatus('rep-001', 'resolved');
+    expect(
+      selectReports(useCivicStore.getState()).find(
+        (item) => item.id === 'rep-001'
+      )?.status
+    ).toBe(initialReportStatus);
+
+    const demoReportsBefore = selectReports(useCivicStore.getState()).filter(
+      (item) => INITIAL_CIVIC_REPORTS.some((demo) => demo.id === item.id)
+    );
+    useCivicStore.getState().removeUserReport('rep-001');
+    expect(
+      selectReports(useCivicStore.getState()).filter((item) =>
+        INITIAL_CIVIC_REPORTS.some((demo) => demo.id === item.id)
+      )
+    ).toEqual(demoReportsBefore);
+
+    useCivicStore.getState().resetDemoData();
+    const state = useCivicStore.getState();
+    expect(selectUserReports(state)).toMatchObject([
+      { id: report.id, status: 'resolved' },
+    ]);
+    expect(selectReports(state).map((item) => item.id)).toContain(report.id);
+    expect(selectReports(state).map((item) => item.id)).toContain('rep-001');
+    expect(selectSelectedReportId(state)).toBeNull();
+  });
+
+  it('removes only user reports and clears their selection', () => {
+    const report = {
+      id: 'user-report-delete',
+      title: 'Saluran tersumbat',
+      description: 'Saluran air tertutup sampah.',
+      category: 'drainage_clog' as const,
+      severity: 'low' as const,
+      status: 'pending' as const,
+      coordinate: { latitude: -7.8, longitude: 110.3 },
+      address: '-7.80000, 110.30000',
+      reportedAt: '2026-12-24T06:10:00.000Z',
+      reporterName: 'Pelapor',
+      upvotes: 0,
+    };
+    useCivicStore.getState().addReport(report);
+    useCivicStore.getState().selectReport(report.id);
+
+    useCivicStore.getState().removeUserReport(report.id);
+    useCivicStore.getState().removeUserReport('rep-001');
+
+    const state = useCivicStore.getState();
+    expect(selectUserReports(state)).toHaveLength(0);
+    expect(selectReports(state).map((item) => item.id)).not.toContain(report.id);
+    expect(selectReports(state).map((item) => item.id)).toContain('rep-001');
+    expect(selectSelectedReportId(state)).toBeNull();
+  });
+
   it('seeds simulated data near user and resets demo data cleanly', () => {
     useCivicStore.getState().setCategoryFilter('flooding');
     useCivicStore

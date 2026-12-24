@@ -38,6 +38,7 @@ export type ReportCategory =
 export type ReportSeverity = 'low' | 'medium' | 'high' | 'critical';
 
 export type ReportStatus = 'pending' | 'verified' | 'in_progress' | 'resolved';
+export type UserReportStatus = 'pending' | 'in_progress' | 'resolved';
 
 export interface CivicReport {
   id: string;

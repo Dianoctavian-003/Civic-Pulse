@@ -39,10 +39,10 @@ src/
 ### Fitur Utama Pertemuan 9
 1. **Konfigurasi LBS & Peta (Leaflet, WebView, dan OpenStreetMap)**:
    - Layar utama menampilkan pratinjau native ringan yang tidak menangkap gestur peta; tombol **Ketuk untuk memperbesar** membuka modal peta layar penuh.
-   - Hanya modal yang memasang `react-native-webview` Leaflet. WebView dilepas beserta listener-nya saat modal ditutup, lalu dibuat ulang saat dibuka berikutnya. Ini menghindari dua WebView aktif, dengan konsekuensi tile dimuat ulang dan zoom/posisi peta tidak dipertahankan saat modal dibuka kembali.
+   - Hanya modal yang memasang `react-native-webview` Leaflet. WebView dilepas beserta listener-nya saat modal ditutup, lalu dibuat ulang saat dibuka berikutnya. Ini menghindari dua WebView aktif; tile dimuat ulang, sedangkan pusat dan zoom dipulihkan dari state sesi (tidak disimpan lintas restart).
    - Peta penuh mendukung geser, pinch zoom, dan double-tap zoom; ukuran modal mengikuti `useWindowDimensions` agar menyesuaikan rotasi layar. Tombol tutup berada dalam SafeArea dan Back Android menutup modal.
    - Tile raster menggunakan endpoint HTTPS OpenStreetMap tanpa API key.
-   - Marker laporan menampilkan kode kategori dan warna tingkat keparahan; laporan terpilih, lingkaran geofence, marker lokasi, tap marker, dan tombol pusatkan dikelola tanpa mengubah hook GPS atau store.
+   - Marker laporan menampilkan kode kategori dan warna tingkat keparahan; laporan Teratasi memakai marker hijau. Laporan terpilih, lingkaran geofence, marker lokasi, tap marker, dan tombol pusatkan dikelola tanpa mengubah hook GPS.
    - Leaflet 1.9.4 (JavaScript dan CSS) dibundel lokal bersama aplikasi, sehingga halaman peta dan interaksi laporan tetap dapat dibuka tanpa koneksi internet.
    - Tile OSM memakai gaya raster standar pada tema terang dan filter CSS khusus tile pada tema gelap. Atribusi `© OpenStreetMap contributors` selalu terlihat.
    - Tile OSM tetap memerlukan koneksi internet; kegagalan tile menampilkan banner offline sementara marker dan zona tetap tersedia. Jika WebView atau aset Leaflet lokal gagal, aplikasi menampilkan radar spasial dengan laporan yang dapat dipilih.
@@ -65,6 +65,9 @@ src/
    - Tombol **Buat Laporan** meminta izin kamera dan lokasi hanya saat alur digunakan, lalu mengambil foto dan menyajikan formulir kategori, deskripsi, lokasi GPS, serta identitas pelapor.
    - Koordinat dan waktu lokal (`lat, lon | dd/MM/yyyy HH:mm:ss`) diraster sebagai teks ke JPEG menggunakan `react-native-view-shot`; watermark berupa piksel gambar, bukan sekadar overlay antarmuka atau metadata EXIF. Hasil raster dapat memiliki resolusi lebih rendah daripada foto sensor.
    - Laporan baru ditambahkan ke Zustand secara imutabel sehingga langsung tersedia sebagai marker peta. Metadata laporan buatan pengguna dipersistenkan di AsyncStorage tanpa nama/nomor pelapor, lalu dipulihkan sebelum marker dan daftar ditampilkan.
+   - Laporan buatan pengguna dapat diubah ke status **Menunggu**, **Ditangani**, atau **Teratasi** melalui kartu laporan. Status tersimpan bersama metadata, laporan Teratasi memiliki lencana hijau dan marker peta berbeda.
+   - Penghapusan laporan meminta konfirmasi; laporan serta foto Vault terkait dihapus. Jika file foto gagal dihapus, laporan tetap dihapus dan aplikasi memberi tahu pengguna bahwa foto perlu dibersihkan manual dari Vault. Laporan contoh bawaan tidak dapat diubah statusnya atau dihapus.
+   - Tombol **Reset** hanya memulihkan data contoh/zona dan mengakhiri simulasi; laporan buatan pengguna beserta statusnya tetap tersimpan.
 6. **Document Vault & Identitas**:
    - JPEG berwatermark dipindahkan ke `Paths.document/vault` memakai API `File`/`Directory` Expo SDK 58. Folder app-private ini bertahan setelah aplikasi ditutup, tetapi tidak terenkripsi dan dapat terhapus saat aplikasi dihapus.
    - Document Vault menyediakan daftar, pratinjau, dan penghapusan foto. Saat startup, metadata laporan direkonsiliasi dengan isi Vault: foto yang hilang membuat referensi foto dikosongkan, tetapi laporan dan markernya tetap tersedia.

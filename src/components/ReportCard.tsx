@@ -13,8 +13,11 @@ import { formatDistance } from '../utils/spatial';
 interface ReportCardProps {
   report: ReportWithDistance;
   isSelected: boolean;
+  isUserReport: boolean;
   onSelect: (reportId: string) => void;
   onUpvote: (reportId: string) => void;
+  onRequestStatusChange: (reportId: string) => void;
+  onDelete: (reportId: string) => void;
   theme: ThemeColors;
 }
 
@@ -38,14 +41,17 @@ const STATUS_LABELS: Record<ReportStatus, string> = {
   pending: 'Menunggu',
   verified: 'Terverifikasi',
   in_progress: 'Ditangani',
-  resolved: 'Selesai',
+  resolved: 'Teratasi',
 };
 
 export const ReportCard = React.memo(function ReportCard({
   report,
   isSelected,
+  isUserReport,
   onSelect,
   onUpvote,
+  onRequestStatusChange,
+  onDelete,
   theme,
 }: ReportCardProps) {
   const severityStyle = theme.severityBadges[report.severity];
@@ -59,101 +65,223 @@ export const ReportCard = React.memo(function ReportCard({
     onUpvote(report.id);
   }, [onUpvote, report.id]);
 
+  const handleChangeStatus = useCallback(() => {
+    if (!isUserReport) {
+      return;
+    }
+    onRequestStatusChange(report.id);
+  }, [isUserReport, onRequestStatusChange, report.id]);
+
+  const handleDelete = useCallback(() => {
+    onDelete(report.id);
+  }, [onDelete, report.id]);
+
+  const statusAppearance =
+    report.status === 'resolved'
+      ? {
+          backgroundColor: theme.safeBg,
+          borderColor: theme.safeBorder,
+          color: theme.safeText,
+        }
+      : report.status === 'in_progress'
+        ? {
+            backgroundColor: theme.accentSoft,
+            borderColor: theme.accent,
+            color: theme.accentText,
+          }
+        : report.status === 'pending'
+          ? {
+              backgroundColor: theme.warningBg,
+              borderColor: theme.warningBorder,
+              color: theme.warningText,
+            }
+          : {
+              backgroundColor: theme.surfaceMuted,
+              borderColor: theme.border,
+              color: theme.textSecondary,
+            };
+
   return (
-    <Pressable
-      testID={`report-card-${report.id}`}
-      onPress={handleSelect}
-      style={({ pressed }) => [
-        styles.card,
-        {
-          backgroundColor: isSelected ? theme.surfaceSelected : theme.surface,
-          borderColor: isSelected ? theme.accent : theme.border,
-        },
-        pressed && styles.pressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={`Pilih laporan ${report.title}`}
-      accessibilityState={{ selected: isSelected }}
-    >
-      <View style={styles.headerRow}>
-        <View style={styles.badgesRow}>
-          <View
-            style={[
-              styles.categoryBadge,
-              {
-                backgroundColor: theme.surfaceMuted,
-                borderColor: categoryColor,
-              },
-            ]}
-          >
-            <Text style={[styles.categoryText, { color: theme.textSecondary }]}>
-              {CATEGORY_LABELS[report.category]}
-            </Text>
-          </View>
-          <View
-            style={[styles.severityBadge, { backgroundColor: severityStyle.bg }]}
-          >
-            <Text style={[styles.severityText, { color: severityStyle.text }]}>
-              {SEVERITY_LABELS[report.severity]}
-            </Text>
-          </View>
-        </View>
-
-        <Text
-          testID={`report-distance-${report.id}`}
-          style={[styles.distance, { color: theme.accent }]}
-        >
-          {formatDistance(report.distanceMeters)}
-        </Text>
-      </View>
-
-      <Text style={[styles.title, { color: theme.text }]}>{report.title}</Text>
-      <Text
-        style={[styles.description, { color: theme.textSecondary }]}
-        numberOfLines={2}
+    <>
+      <Pressable
+        testID={`report-card-${report.id}`}
+        onPress={handleSelect}
+        style={({ pressed }) => [
+          styles.card,
+          {
+            backgroundColor: isSelected ? theme.surfaceSelected : theme.surface,
+            borderColor: isSelected ? theme.accent : theme.border,
+          },
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={`Pilih laporan ${report.title}`}
+        accessibilityState={{ selected: isSelected }}
       >
-        {report.description}
-      </Text>
+        <View style={styles.headerRow}>
+          <View style={styles.badgesRow}>
+            <View
+              style={[
+                styles.categoryBadge,
+                {
+                  backgroundColor: theme.surfaceMuted,
+                  borderColor: categoryColor,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.categoryText, { color: theme.textSecondary }]}
+              >
+                {CATEGORY_LABELS[report.category]}
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.severityBadge,
+                { backgroundColor: severityStyle.bg },
+              ]}
+            >
+              <Text
+                style={[styles.severityText, { color: severityStyle.text }]}
+              >
+                {SEVERITY_LABELS[report.severity]}
+              </Text>
+            </View>
+          </View>
 
-      <View style={styles.footerRow}>
-        <View style={styles.metaColumn}>
           <Text
-            style={[styles.address, { color: theme.textSecondary }]}
-            numberOfLines={1}
+            testID={`report-distance-${report.id}`}
+            style={[styles.distance, { color: theme.accent }]}
           >
-            {report.address}
-          </Text>
-          <Text style={[styles.reporter, { color: theme.textMuted }]}>
-            {report.reporterName} • {STATUS_LABELS[report.status]}
+            {formatDistance(report.distanceMeters)}
           </Text>
         </View>
 
-        <Pressable
-          testID={`upvote-button-${report.id}`}
-          onPress={handleUpvote}
-          style={({ pressed }) => [
-            styles.upvoteButton,
-            { backgroundColor: theme.accentSoft },
-            pressed && styles.pressed,
-          ]}
-          accessibilityLabel={`Dukung laporan ${report.title}`}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: false }}
+        <Text style={[styles.title, { color: theme.text }]}>{report.title}</Text>
+        <Text
+          style={[styles.description, { color: theme.textSecondary }]}
+          numberOfLines={2}
         >
-          <Ionicons
-            name="arrow-up-circle-outline"
-            size={18}
-            color={theme.accentText}
-          />
-          <Text
-            testID={`upvote-count-${report.id}`}
-            style={[styles.upvoteCount, { color: theme.accentText }]}
+          {report.description}
+        </Text>
+
+        <View style={styles.footerRow}>
+          <View style={styles.metaColumn}>
+            <Text
+              style={[styles.address, { color: theme.textSecondary }]}
+              numberOfLines={1}
+            >
+              {report.address}
+            </Text>
+            <View style={styles.reporterStatusRow}>
+              <Text style={[styles.reporter, { color: theme.textMuted }]}>
+                {report.reporterName}
+              </Text>
+              {isUserReport ? (
+                <Pressable
+                  testID={`report-status-action-${report.id}`}
+                  onPress={handleChangeStatus}
+                  style={({ pressed }) => [
+                    styles.statusAction,
+                    {
+                      backgroundColor: statusAppearance.backgroundColor,
+                      borderColor: statusAppearance.borderColor,
+                    },
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ubah status laporan ${report.title}, saat ini ${STATUS_LABELS[report.status]}`}
+                  accessibilityHint="Membuka pilihan status laporan."
+                >
+                  {report.status === 'resolved' ? (
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={13}
+                      color={statusAppearance.color}
+                    />
+                  ) : null}
+                  <Text
+                    style={[
+                      styles.statusText,
+                      { color: statusAppearance.color },
+                    ]}
+                  >
+                    {STATUS_LABELS[report.status]}
+                  </Text>
+                </Pressable>
+              ) : (
+                <View
+                  testID={`report-status-badge-${report.id}`}
+                  style={[
+                    styles.statusBadge,
+                    {
+                      backgroundColor: statusAppearance.backgroundColor,
+                      borderColor: statusAppearance.borderColor,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statusText,
+                      { color: statusAppearance.color },
+                    ]}
+                  >
+                    {STATUS_LABELS[report.status]}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          <Pressable
+            testID={`upvote-button-${report.id}`}
+            onPress={handleUpvote}
+            style={({ pressed }) => [
+              styles.upvoteButton,
+              { backgroundColor: theme.accentSoft },
+              pressed && styles.pressed,
+            ]}
+            accessibilityLabel={`Dukung laporan ${report.title}`}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: false }}
           >
-            {report.upvotes}
-          </Text>
-        </Pressable>
-      </View>
-    </Pressable>
+            <Ionicons
+              name="arrow-up-circle-outline"
+              size={18}
+              color={theme.accentText}
+            />
+            <Text
+              testID={`upvote-count-${report.id}`}
+              style={[styles.upvoteCount, { color: theme.accentText }]}
+            >
+              {report.upvotes}
+            </Text>
+          </Pressable>
+          {isUserReport ? (
+            <Pressable
+              testID={`delete-user-report-${report.id}`}
+              onPress={handleDelete}
+              style={({ pressed }) => [
+                styles.deleteButton,
+                {
+                  backgroundColor: theme.dangerBg,
+                  borderColor: theme.dangerBorder,
+                },
+                pressed && styles.pressed,
+              ]}
+              accessibilityLabel={`Hapus laporan ${report.title}`}
+              accessibilityRole="button"
+            >
+              <Ionicons
+                name="trash-outline"
+                size={18}
+                color={theme.dangerText}
+              />
+            </Pressable>
+          ) : null}
+        </View>
+      </Pressable>
+    </>
   );
 });
 
@@ -219,12 +347,38 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  reporterStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   address: {
     fontSize: 11,
     fontWeight: '600',
   },
   reporter: {
     fontSize: 11,
+  },
+  statusAction: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    gap: 4,
+  },
+  statusBadge: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  statusText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
   upvoteButton: {
     flexDirection: 'row',
@@ -239,6 +393,14 @@ const styles = StyleSheet.create({
   upvoteCount: {
     fontSize: 12,
     fontWeight: '700',
+  },
+  deleteButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 22,
   },
   pressed: {
     opacity: 0.72,

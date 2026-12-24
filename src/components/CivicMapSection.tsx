@@ -73,6 +73,7 @@ interface MapReportPayload {
   categoryLabel: string;
   categoryCode: string;
   severity: ReportWithDistance['severity'];
+  status: ReportWithDistance['status'];
   coordinate: Coordinates;
 }
 
@@ -97,6 +98,7 @@ interface MapPayload {
     selectedMarkerBg: string;
     userMarkerHalo: string;
     userMarkerCore: string;
+    resolvedMarkerBg: string;
     severityColors: ThemeColors['severityColors'];
   };
 }
@@ -292,6 +294,7 @@ export const CivicMapSection = React.memo(function CivicMapSection({
         categoryLabel: CATEGORY_LABELS[report.category],
         categoryCode: CATEGORY_CODES[report.category],
         severity: report.severity,
+        status: report.status,
         coordinate: report.coordinate,
       })),
       zones: zones.map((zone) => ({
@@ -308,6 +311,7 @@ export const CivicMapSection = React.memo(function CivicMapSection({
         selectedMarkerBg: theme.selectedMarkerBg,
         userMarkerHalo: theme.userMarkerHalo,
         userMarkerCore: theme.userMarkerCore,
+        resolvedMarkerBg: theme.activeGreen,
         severityColors: theme.severityColors,
       },
     };
@@ -319,6 +323,7 @@ export const CivicMapSection = React.memo(function CivicMapSection({
     theme.markerBorder,
     theme.selectedMarkerBg,
     theme.selectedMarkerRing,
+    theme.activeGreen,
     theme.severityColors,
     theme.userMarkerCore,
     theme.userMarkerHalo,

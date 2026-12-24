@@ -18,6 +18,7 @@ import {
   ReportCategory,
   ReportSeverity,
   ReportStatus,
+  UserReportStatus,
 } from '../types/civic';
 import { computeAdaptiveTrackingProfile } from '../utils/spatial';
 
@@ -48,6 +49,14 @@ const REPORT_STATUSES: readonly ReportStatus[] = [
   'in_progress',
   'resolved',
 ];
+const USER_REPORT_STATUSES: readonly UserReportStatus[] = [
+  'pending',
+  'in_progress',
+  'resolved',
+];
+const INITIAL_REPORT_IDS = new Set(
+  INITIAL_CIVIC_REPORTS.map((report) => report.id)
+);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -139,6 +148,11 @@ export interface CivicState {
   setLocationError: (error: string | null) => void;
   toggleEmergencyMode: () => void;
   addReport: (report: CivicReport) => void;
+  updateUserReportStatus: (
+    reportId: string,
+    status: UserReportStatus
+  ) => void;
+  removeUserReport: (reportId: string) => void;
   removeReportPhoto: (photoUri: string) => void;
   reconcileVaultPhotos: (photoUris: readonly string[]) => void;
   selectReport: (reportId: string | null) => void;
@@ -208,6 +222,47 @@ export const useCivicStore = create<CivicState>()(
           userReports: [report, ...state.userReports],
           isSimulated: false,
         })),
+
+      updateUserReportStatus: (reportId, status) =>
+        set((state) => {
+          if (
+            INITIAL_REPORT_IDS.has(reportId) ||
+            !isOneOf(status, USER_REPORT_STATUSES) ||
+            !state.userReports.some((report) => report.id === reportId)
+          ) {
+            return state;
+          }
+
+          const updateStatus = (report: CivicReport) =>
+            report.id === reportId ? { ...report, status } : report;
+          return {
+            reports: state.reports.map(updateStatus),
+            userReports: state.userReports.map(updateStatus),
+          };
+        }),
+
+      removeUserReport: (reportId) =>
+        set((state) => {
+          if (
+            INITIAL_REPORT_IDS.has(reportId) ||
+            !state.userReports.some((report) => report.id === reportId)
+          ) {
+            return state;
+          }
+
+          return {
+            reports: state.isSimulated
+              ? state.reports
+              : state.reports.filter((report) => report.id !== reportId),
+            userReports: state.userReports.filter(
+              (report) => report.id !== reportId
+            ),
+            selectedReportId:
+              state.selectedReportId === reportId
+                ? null
+                : state.selectedReportId,
+          };
+        }),
 
       removeReportPhoto: (photoUri) =>
         set((state) => ({

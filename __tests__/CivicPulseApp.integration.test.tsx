@@ -2,8 +2,11 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
+const mockDeleteVaultPhoto = jest.fn().mockResolvedValue(undefined);
+
 jest.mock('../src/services/documentVault', () => ({
   listVaultPhotos: jest.fn().mockResolvedValue([]),
+  deleteVaultPhoto: (...args: unknown[]) => mockDeleteVaultPhoto(...args),
 }));
 
 import {
@@ -25,6 +28,7 @@ import {
 } from '../src/data/mockCivicData';
 import { useCivicStore } from '../src/store/useCivicStore';
 import { DARK_THEME, LIGHT_THEME } from '../src/theme/colors';
+import type { CivicReport } from '../src/types/civic';
 
 const mockWebViewInjectJavaScript = jest.fn();
 let mockWebViewOnMessage:
@@ -141,6 +145,23 @@ jest.mock('expo-location', () => ({
 
 const mockedLocation = jest.mocked(Location);
 
+function createUserReport(id: string, photoUri?: string): CivicReport {
+  return {
+    id,
+    title: 'Lampu jalan mati',
+    description: 'Lampu di persimpangan tidak menyala.',
+    category: 'streetlight_out',
+    severity: 'medium',
+    status: 'pending',
+    coordinate: { latitude: -7.8, longitude: 110.3 },
+    address: '-7.80000, 110.30000',
+    reportedAt: '2026-12-24T06:20:00.000Z',
+    reporterName: 'Pelapor',
+    upvotes: 0,
+    photoUri,
+  };
+}
+
 async function openFullscreenMap(): Promise<void> {
   await fireEvent.press(screen.getByTestId('open-fullscreen-map-button'));
   await waitFor(() =>
@@ -175,12 +196,14 @@ const resetStore = () => {
 describe('Civic Pulse Integration Tests', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockDeleteVaultPhoto.mockReset().mockResolvedValue(undefined);
     mockWebViewOnMessage = null;
     resetStore();
     globalThis.fetch = jest.fn().mockResolvedValue({ ok: true } as Response);
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
@@ -191,6 +214,9 @@ describe('Civic Pulse Integration Tests', () => {
     expect(
       screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
     ).toBeTruthy();
+    expect(screen.getByTestId('report-status-badge-rep-001')).toBeTruthy();
+    expect(screen.queryByTestId('report-status-action-rep-001')).toBeNull();
+    expect(screen.queryByTestId('delete-user-report-rep-001')).toBeNull();
     expect(
       screen.getByTestId('open-fullscreen-map-button').props.accessibilityHint
     ).toBe('Membuka peta interaktif layar penuh');
@@ -357,6 +383,178 @@ describe('Civic Pulse Integration Tests', () => {
       .getState()
       .reports.find((r) => r.id === 'rep-001');
     expect(updatedReport?.upvotes).toBe(19);
+  });
+
+  it('changes a user report status and shows its resolved badge and map marker state', async () => {
+    const report = createUserReport('user-report-status-ui');
+    useCivicStore.getState().addReport(report);
+    await render(<App />);
+
+    const statusButton = screen.getByTestId(
+      `report-status-action-${report.id}`
+    );
+    expect(statusButton.props.accessibilityLabel).toContain('Menunggu');
+    expect(
+      StyleSheet.flatten(statusButton.props.style).minHeight
+    ).toBeGreaterThanOrEqual(44);
+
+    await fireEvent.press(statusButton);
+    expect(screen.getByTestId(`report-status-option-${report.id}-resolved`)).toBeTruthy();
+    await fireEvent.press(
+      screen.getByTestId(`report-status-option-${report.id}-resolved`)
+    );
+
+    expect(
+      useCivicStore
+        .getState()
+        .userReports.find((item) => item.id === report.id)?.status
+    ).toBe('resolved');
+    expect(
+      screen.getByTestId(`report-status-action-${report.id}`)
+    ).toHaveTextContent(/Teratasi/);
+
+    const persistedStore = await AsyncStorage.getItem('civic-pulse-store');
+    expect(
+      JSON.parse(persistedStore!).state.userReports.find(
+        (item: CivicReport) => item.id === report.id
+      )?.status
+    ).toBe('resolved');
+
+    await openFullscreenMap();
+    await waitFor(() => {
+      expect(
+        mockWebViewInjectJavaScript.mock.calls.some(([script]) =>
+          script.includes('"status":"resolved"') &&
+          script.includes('"resolvedMarkerBg"')
+        )
+      ).toBe(true);
+    });
+  });
+
+  it('deletes only after confirmation and removes the linked photo and map marker', async () => {
+    const report = createUserReport(
+      'user-report-delete-ui',
+      'file:///documents/vault/report-user-report-delete-ui.jpg'
+    );
+    useCivicStore.getState().addReport(report);
+    await render(<App />);
+
+    expect(
+      useCivicStore.getState().reports.some((item) => item.id === report.id)
+    ).toBe(true);
+    const deleteButton = screen.getByTestId(
+      `delete-user-report-${report.id}`
+    );
+    expect(deleteButton.props.accessibilityLabel).toContain(report.title);
+    expect(StyleSheet.flatten(deleteButton.props.style)).toMatchObject({
+      minWidth: 44,
+      minHeight: 44,
+    });
+
+    let confirmDeletion: (() => void) | undefined;
+    const alertSpy = jest
+      .spyOn(ReactNative.Alert, 'alert')
+      .mockImplementation((title, _message, buttons) => {
+        if (title === 'Hapus laporan?') {
+          const onPress = buttons?.find(
+            (button) => button.text === 'Hapus'
+          )?.onPress;
+          confirmDeletion = onPress ? () => onPress() : undefined;
+        }
+      });
+
+    await fireEvent.press(deleteButton);
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Hapus laporan?',
+      expect.stringContaining('Document Vault'),
+      expect.any(Array)
+    );
+    expect(mockDeleteVaultPhoto).not.toHaveBeenCalled();
+    expect(
+      useCivicStore.getState().userReports.some((item) => item.id === report.id)
+    ).toBe(true);
+
+    await act(async () => {
+      confirmDeletion?.();
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId(`report-card-${report.id}`)).toBeNull();
+      expect(
+        useCivicStore
+          .getState()
+          .reports.some((item) => item.id === report.id)
+      ).toBe(false);
+    });
+    expect(mockDeleteVaultPhoto).toHaveBeenCalledWith(
+      'report-user-report-delete-ui.jpg'
+    );
+
+    const persistedStore = await AsyncStorage.getItem('civic-pulse-store');
+    expect(
+      JSON.parse(persistedStore!).state.userReports.some(
+        (item: CivicReport) => item.id === report.id
+      )
+    ).toBe(false);
+
+    alertSpy.mockRestore();
+    mockWebViewInjectJavaScript.mockClear();
+    await openFullscreenMap();
+    await waitFor(() => {
+      expect(
+        mockWebViewInjectJavaScript.mock.calls.some(([script]) =>
+          script.includes('window.renderCivicMapData')
+        )
+      ).toBe(true);
+    });
+    expect(
+      mockWebViewInjectJavaScript.mock.calls.some(([script]) =>
+        script.includes(report.id)
+      )
+    ).toBe(false);
+  });
+
+  it('keeps report deletion safe and explains when the Vault photo cannot be deleted', async () => {
+    const report = createUserReport(
+      'user-report-photo-failure',
+      'file:///documents/vault/report-user-report-photo-failure.jpg'
+    );
+    useCivicStore.getState().addReport(report);
+    mockDeleteVaultPhoto.mockRejectedValueOnce(
+      new Error('Simulated file deletion failure')
+    );
+    await render(<App />);
+
+    let confirmDeletion: (() => void) | undefined;
+    const alerts: string[] = [];
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest
+      .spyOn(ReactNative.Alert, 'alert')
+      .mockImplementation((title, message, buttons) => {
+        alerts.push(`${title} ${message ?? ''}`);
+        if (title === 'Hapus laporan?') {
+          const onPress = buttons?.find(
+            (button) => button.text === 'Hapus'
+          )?.onPress;
+          confirmDeletion = onPress ? () => onPress() : undefined;
+        }
+      });
+
+    await fireEvent.press(
+      screen.getByTestId(`delete-user-report-${report.id}`)
+    );
+    await act(async () => {
+      confirmDeletion?.();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId(`report-card-${report.id}`)).toBeNull();
+      expect(
+        alerts.some((alert) => alert.includes('tidak dapat dihapus'))
+      ).toBe(true);
+    });
+    expect(mockDeleteVaultPhoto).toHaveBeenCalledWith(
+      'report-user-report-photo-failure.jpg'
+    );
   });
 
   it('selects a report when its Leaflet marker sends a tap event', async () => {
@@ -669,7 +867,7 @@ describe('Civic Pulse Integration Tests', () => {
         .backgroundColor
     ).toBe(LIGHT_THEME.activeGreen);
     expect(screen.getByTestId('reset-feedback-banner')).toHaveTextContent(
-      /Data dikembalikan ke awal/
+      /Data contoh dikembalikan; laporan Anda tetap tersimpan/
     );
 
     await act(async () => {
@@ -681,7 +879,7 @@ describe('Civic Pulse Integration Tests', () => {
     ).toBe(LIGHT_THEME.inactiveButtonBg);
     // Banner stays visible at 1.3s and auto-dismisses at 3s
     expect(screen.getByTestId('reset-feedback-banner')).toHaveTextContent(
-      /Data dikembalikan ke awal/
+      /Data contoh dikembalikan; laporan Anda tetap tersimpan/
     );
 
     await act(async () => {
