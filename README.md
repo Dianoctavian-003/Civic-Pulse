@@ -2,13 +2,13 @@
 
 Aplikasi seluler berbasis **React Native (Expo SDK)** untuk pelaporan infrastruktur kota rusak dan peringatan dini bencana berbasis komunitas (*crowdsourced disaster mitigation*).
 
-> **Status Milestone:** Pertemuan 10 — *Pelaporan Warga, Watermark Foto, dan Document Vault*
+> **Status Milestone:** Pertemuan 14 — *Automated Testing & Standalone EAS Build Generation*
 
 ---
 
 ## Arsitektur Sistem
 
-Proyek ini mengikuti prinsip **Separation of Concerns**, **Unidirectional Data Flow (UDF)** menggunakan Zustand, serta **16-Millisecond Mandate (60 FPS)**:
+Proyek ini mengikuti prinsip **Separation of Concerns** dan **Unidirectional Data Flow (UDF)** menggunakan Zustand. Target 16 ms/60 FPS menjadi sasaran optimasi; pencapaian frame time belum diverifikasi dengan trace profiling native:
 
 ```text
 src/
@@ -21,7 +21,7 @@ src/
 ├── store/
 │   └── useCivicStore.ts        # Zustand UDF Store (laporan/tema persisten, Precision Selectors)
 ├── hooks/
-│   └── useLocationTracking.ts  # Custom Hook LBS (izin JIT, adaptive watchPositionAsync, Zero Memory Leak cleanup)
+│   └── useLocationTracking.ts  # Custom Hook LBS (izin JIT, adaptive watchPositionAsync, subscription cleanup)
 ├── services/
 │   ├── documentVault.ts        # File persisten foto laporan pada documentDirectory/vault
 │   └── reporterIdentity.ts     # Nama dan nomor HP di Expo SecureStore
@@ -54,9 +54,9 @@ src/
      - **Berjalan**: `10 m` / `4.000 ms`
      - **Berkendara (Transit)**: `5 m` / `2.500 ms`
      - **Mode Darurat**: `3 m` / `2.000 ms` (`Location.Accuracy.BestForNavigation`)
-   - Membersihkan `LocationSubscription` secara deterministik saat `unmount` maupun pergantian interval (**Zero Memory Leak**).
+   - Membersihkan `LocationSubscription` saat `unmount` maupun pergantian interval. Cleanup telah diperiksa di source; ini bukan klaim hasil pengukuran zero memory leak.
 3. **Custom Markers & Komputasi Spasial Haversine**:
-   - Komponen `CivicReportMarker` terbungkus `React.memo` dengan ikon kategori, warna tingkat keparahan, dan `tracksViewChanges={isSelected}` untuk menjaga frame rate 60 FPS.
+   - Marker kategori, tingkat keparahan, dan zona geofence dirender di Leaflet WebView. `CivicMapSection` dan kartu laporan memakai `React.memo`; data layer Leaflet diperbarui saat payload marker/zona berubah. Ini merupakan optimasi kode, bukan hasil pengukuran 60 FPS.
    - Kalkulasi jarak lurus menggunakan formula **Haversine** ($R = 6.371.000\text{ m}$) lengkap dengan validasi koordinat dan *clamping* sudut pusat untuk mencegah `NaN`.
    - Evaluasi **Geofencing** radius zona rawan bencana (banjir, longsor, gempa) dengan pengurutan zona aktif terdekat.
 4. **Preferensi Tema Persisten**:
@@ -71,7 +71,7 @@ src/
 6. **Document Vault & Identitas**:
    - JPEG berwatermark dipindahkan ke `Paths.document/vault` memakai API `File`/`Directory` Expo SDK 58. Folder app-private ini bertahan setelah aplikasi ditutup, tetapi tidak terenkripsi dan dapat terhapus saat aplikasi dihapus.
    - Document Vault menyediakan daftar, pratinjau, dan penghapusan foto. Saat startup, metadata laporan direkonsiliasi dengan isi Vault: foto yang hilang membuat referensi foto dikosongkan, tetapi laporan dan markernya tetap tersedia.
-   - Nama dan nomor HP disimpan hanya menggunakan `expo-secure-store`; tidak menyimpan foto atau data besar di sana. Identitas bersifat sensitif dan dikirim bersama laporan hanya setelah pengguna menyimpan form.
+   - Nama dan nomor HP disimpan menggunakan `expo-secure-store`; foto dan berkas besar tidak disimpan di sana. Identitas digunakan pada formulir dan laporan lokal; prototipe belum mengirim data ke server.
    - Izin permanen yang ditolak menampilkan petunjuk dan tombol Pengaturan. Tidak ada izin kamera/mikrofon diminta saat instalasi untuk perekaman video; mikrofon dinonaktifkan.
 
 ---
@@ -101,3 +101,13 @@ npm test
 > **Catatan Peta:** Peta tidak memakai Google Maps atau API key. Leaflet dibundel lokal; hanya tile OpenStreetMap yang memerlukan koneksi internet. Tile offline/prefetch tidak diaktifkan.
 
 > **Privasi & penyimpanan foto:** Foto dan watermark tersimpan lokal dalam folder privat aplikasi; Vault tidak menyediakan enkripsi foto. Watermark berisi lokasi dan waktu yang dapat mengidentifikasi aktivitas, jadi tinjau foto sebelum membagikannya. Nama dan nomor HP dilindungi Expo SecureStore. Pastikan pengguna memperoleh persetujuan pelapor sebelum mengambil atau mengirim foto.
+
+## Status Validasi & Distribusi — Pertemuan 14
+
+- Pengujian Jest: **65 dari 65 tes lulus** pada pemeriksaan terakhir (`npm test -- --runInBand --coverage=false`).
+- TypeScript: `npx tsc --noEmit` berhasil.
+- Lint: `npm run lint` berhasil dengan satu peringatan format tipe array di `src/components/CategoryFilterBar.tsx`; tidak ada error lint.
+- Profiling 16 ms/60 FPS pada perangkat fisik belum dilakukan. Tidak ada angka FPS atau klaim bebas memory leak yang dilaporkan.
+- Profile EAS `preview` dikonfigurasi untuk menghasilkan APK internal. Berkas APK belum tersedia di repository saat laporan ini disusun. Untuk membuatnya, jalankan `npx eas-cli@latest build --platform android --profile preview`.
+- Repository: <https://github.com/Dianoctavian-003/Civic-Pulse>
+- Dataset laporan dan zona pada aplikasi masih berupa data contoh/simulasi; aplikasi belum terhubung ke backend untuk memverifikasi laporan warga.
