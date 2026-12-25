@@ -320,19 +320,16 @@ describe('Civic Pulse Integration Tests', () => {
   it('renders Civic Pulse UI, map section, geofence banner, and initial store reports', async () => {
     await render(<App />);
 
-    expect(projectConfig.expo.icon).toBe(
-      './assets/PLACEHOLDER-civic-pulse-icon.png'
-    );
+    expect(projectConfig.expo.icon).toBe('./assets/icon.png');
     expect(projectConfig.expo.android.adaptiveIcon).toEqual({
       backgroundColor: '#1D4ED8',
-      foregroundImage:
-        './assets/PLACEHOLDER-transparent-civic-pulse-foreground.png',
+      foregroundImage: './assets/android-icon-foreground.png',
     });
     expect(projectConfig.expo.plugins).toContainEqual([
       'expo-splash-screen',
       {
         backgroundColor: '#1D4ED8',
-        image: './assets/PLACEHOLDER-civic-pulse-splash.png',
+        image: './assets/splash-icon.png',
         imageWidth: 200,
         resizeMode: 'contain',
       },
