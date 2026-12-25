@@ -28,6 +28,7 @@ src/
 │   ├── reporterIdentity.ts     # Nama dan nomor HP di Expo SecureStore
 │   └── reportFeed.ts           # Fetch/insert/Realtime komunitas tanpa foto/identitas
 └── components/
+    ├── BottomTabBar.tsx        # Tab state-based Beranda, Laporan, Dokumen, dan Profil
     ├── CivicMapPreview.tsx     # Pratinjau native ringan, tanpa WebView/gestur peta
     ├── CivicMapModal.tsx       # Modal peta layar penuh dengan SafeArea dan kontrol tutup
     ├── CivicMapSection.tsx     # Leaflet di WebView + marker laporan + lingkaran geofence
@@ -38,6 +39,10 @@ src/
     ├── LoadingSkeleton.tsx     # Placeholder shimmer Reanimated dengan cleanup
     └── ReportCard.tsx          # Kartu laporan warga teroptimasi React.memo + jarak Haversine
 ```
+
+### Redesain antarmuka (bertahap)
+- Tab bawah state-based menyediakan Beranda, Laporan, Dokumen, dan Profil; tombol **+ Lapor** tetap membuka alur kamera yang sudah ada.
+- Pada tahap navigasi, Beranda masih memuat seluruh UI lama. Laporan, Dokumen, dan Profil memakai halaman transisi; fitur laporan, Vault, dan tema tetap dapat diakses melalui Beranda atau aksi Dokumen. Isi tab akan dipindahkan bertahap.
 
 ### Fitur Utama Pertemuan 9
 1. **Konfigurasi LBS & Peta (Leaflet, WebView, dan OpenStreetMap)**:
@@ -116,7 +121,7 @@ npm test
 
 ## Status Validasi & Distribusi — Pertemuan 14
 
-- Jest: **76/76 unit dan integration test lulus** (`npm test -- --runInBand`).
+- Jest: **77/77 unit dan integration test lulus** (`npm test -- --runInBand`).
 - TypeScript: `npx tsc --noEmit` berhasil; lint: `npx expo lint` berhasil.
 - Expo compatibility: `npx expo install --check` melaporkan seluruh dependency up to date; Expo Doctor lulus **20/20 checks**.
 - Pemindaian penanda API key pada file terlacak tidak menemukan kecocokan. Nilai environment key tidak disimpan di repository.

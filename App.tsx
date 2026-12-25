@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CategoryFilterBar } from './src/components/CategoryFilterBar';
+import { BottomTabBar, CivicPulseTab } from './src/components/BottomTabBar';
 import { CivicMapModal } from './src/components/CivicMapModal';
 import type { CivicMapViewport } from './src/components/CivicMapSection';
 import { CivicMapPreview } from './src/components/CivicMapPreview';
@@ -118,6 +119,7 @@ function CivicPulseScreen() {
     refreshCurrentLocation,
   } = useLocationTracking();
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<CivicPulseTab>('home');
   const [isMapModalVisible, setIsMapModalVisible] = useState(false);
   const [mapViewport, setMapViewport] = useState<CivicMapViewport | null>(null);
   const [isReportModalVisible, setIsReportModalVisible] = useState(false);
@@ -290,6 +292,14 @@ function CivicPulseScreen() {
 
   const handleOpenReportModal = useCallback(() => {
     setIsReportModalVisible(true);
+  }, []);
+
+  const handleSelectTab = useCallback((tab: CivicPulseTab) => {
+    setActiveTab(tab);
+  }, []);
+
+  const handleReturnToHome = useCallback(() => {
+    setActiveTab('home');
   }, []);
 
   const handleOpenMapModal = useCallback(() => {
@@ -983,31 +993,60 @@ function CivicPulseScreen() {
         </View>
       </View>
 
-      <FlatList
-        testID="reports-list"
-        data={filteredReports}
-        renderItem={renderReportItem}
-        keyExtractor={keyExtractor}
-        ListHeaderComponent={listHeader}
-        ListEmptyComponent={
-          <View testID="empty-reports-state" style={styles.emptyState}>
-            <Ionicons
-              name="folder-open-outline"
-              size={28}
-              color={theme.textMuted}
-            />
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>
-              Tidak ada laporan yang cocok
-            </Text>
-            <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
-              Ubah filter kategori atau kata kunci pencarian.
-            </Text>
-          </View>
-        }
-        contentContainerStyle={styles.listContent}
-        initialNumToRender={10}
-        showsVerticalScrollIndicator={false}
+      {activeTab === 'home' ? (
+        <FlatList
+          testID="reports-list"
+          data={filteredReports}
+          renderItem={renderReportItem}
+          keyExtractor={keyExtractor}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={
+            <View testID="empty-reports-state" style={styles.emptyState}>
+              <Ionicons
+                name="folder-open-outline"
+                size={28}
+                color={theme.textMuted}
+              />
+              <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                Tidak ada laporan yang cocok
+              </Text>
+              <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
+                Ubah filter kategori atau kata kunci pencarian.
+              </Text>
+            </View>
+          }
+          contentContainerStyle={styles.listContent}
+          initialNumToRender={10}
+          showsVerticalScrollIndicator={false}
+        />
+      ) : (
+        <NavigationTabPlaceholder
+          activeTab={activeTab}
+          theme={theme}
+          onOpenVault={handleOpenVaultModal}
+          onReturnToHome={handleReturnToHome}
+        />
+      )}
+      <BottomTabBar
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        theme={theme}
       />
+      <Pressable
+        testID="floating-report-button"
+        onPress={handleOpenReportModal}
+        style={({ pressed }) => [
+          styles.floatingReportButton,
+          { backgroundColor: theme.accent },
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel="Buat laporan baru"
+        accessibilityHint="Membuka kamera dan meminta izin saat diperlukan."
+      >
+        <Ionicons name="add" size={22} color="#FFFFFF" />
+        <Text style={styles.floatingReportText}>+ Lapor</Text>
+      </Pressable>
       <ReportCreationModal
         visible={isReportModalVisible}
         theme={theme}
@@ -1045,6 +1084,103 @@ function CivicPulseScreen() {
     </SafeAreaView>
   );
 }
+
+interface NavigationTabPlaceholderProps {
+  activeTab: Exclude<CivicPulseTab, 'home'>;
+  theme: ReturnType<typeof resolveThemeColors>;
+  onOpenVault: () => void;
+  onReturnToHome: () => void;
+}
+
+const NavigationTabPlaceholder = React.memo(
+  function NavigationTabPlaceholder({
+    activeTab,
+    theme,
+    onOpenVault,
+    onReturnToHome,
+  }: NavigationTabPlaceholderProps) {
+    const content = {
+      reports: {
+        icon: 'alert-circle-outline' as const,
+        title: 'Laporan',
+        description:
+          'Daftar laporan lengkap masih tersedia di Beranda. Tampilan kartu khusus disiapkan pada tahap berikutnya.',
+      },
+      documents: {
+        icon: 'folder-open-outline' as const,
+        title: 'Dokumen',
+        description:
+          'Foto laporan tetap tersimpan di Document Vault pada perangkat ini.',
+      },
+      profile: {
+        icon: 'person-circle-outline' as const,
+        title: 'Profil',
+        description:
+          'Preferensi tema tersedia di bagian atas. Pengaturan profil akan ditata pada tahap berikutnya.',
+      },
+    }[activeTab];
+
+    return (
+      <View
+        testID={`tab-placeholder-${activeTab}`}
+        style={styles.tabPlaceholder}
+      >
+        <View
+          style={[
+            styles.tabPlaceholderCard,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}
+        >
+          <Ionicons name={content.icon} size={34} color={theme.accent} />
+          <Text style={[styles.tabPlaceholderTitle, { color: theme.text }]}>
+            {content.title}
+          </Text>
+          <Text
+            style={[
+              styles.tabPlaceholderDescription,
+              { color: theme.textSecondary },
+            ]}
+          >
+            {content.description}
+          </Text>
+          {activeTab === 'documents' ? (
+            <Pressable
+              testID="open-vault-from-documents-tab"
+              onPress={onOpenVault}
+              style={({ pressed }) => [
+                styles.tabPlaceholderButton,
+                { backgroundColor: theme.accent },
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Buka Document Vault"
+            >
+              <Text style={styles.tabPlaceholderButtonText}>
+                Buka Document Vault
+              </Text>
+            </Pressable>
+          ) : activeTab === 'reports' ? (
+            <Pressable
+              testID="open-reports-from-home-tab"
+              onPress={onReturnToHome}
+              style={({ pressed }) => [
+                styles.tabPlaceholderButton,
+                { backgroundColor: theme.accent },
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Lihat daftar laporan di Beranda"
+            >
+              <Text style={styles.tabPlaceholderButtonText}>
+                Lihat laporan di Beranda
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
+);
 
 export default function App() {
   return (
@@ -1150,7 +1286,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   listContent: {
-    paddingBottom: 24,
+    paddingBottom: 96,
     width: '100%',
     maxWidth: 900,
     alignSelf: 'center',
@@ -1218,6 +1354,64 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 11,
     fontWeight: '700',
+  },
+  floatingReportButton: {
+    position: 'absolute',
+    right: 18,
+    bottom: 76,
+    minHeight: 52,
+    minWidth: 112,
+    paddingHorizontal: 16,
+    borderRadius: 26,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    elevation: 5,
+    shadowColor: '#000000',
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  floatingReportText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  tabPlaceholder: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+  },
+  tabPlaceholderCard: {
+    alignItems: 'center',
+    padding: 24,
+    borderWidth: 1,
+    borderRadius: 20,
+    gap: 12,
+  },
+  tabPlaceholderTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  tabPlaceholderDescription: {
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+  tabPlaceholderButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  tabPlaceholderButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
   infoBanner: {
     flexDirection: 'row',

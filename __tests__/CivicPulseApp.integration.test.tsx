@@ -305,6 +305,38 @@ describe('Civic Pulse Integration Tests', () => {
     );
   });
 
+  it('navigates the four bottom tabs and keeps the report action available', async () => {
+    await render(<App />);
+
+    const tabIds = ['home', 'reports', 'documents', 'profile'];
+    tabIds.forEach((tab) => {
+      expect(screen.getByTestId(`bottom-tab-${tab}`)).toBeTruthy();
+    });
+    expect(
+      screen.getByTestId('bottom-tab-home').props.accessibilityState.selected
+    ).toBe(true);
+
+    await fireEvent.press(screen.getByTestId('bottom-tab-reports'));
+    expect(
+      screen.getByTestId('bottom-tab-reports').props.accessibilityState.selected
+    ).toBe(true);
+    expect(screen.getByTestId('tab-placeholder-reports')).toBeTruthy();
+    expect(screen.queryByTestId('reports-list')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('bottom-tab-documents'));
+    expect(screen.getByTestId('tab-placeholder-documents')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('open-vault-from-documents-tab'));
+    expect(screen.getByTestId('document-vault-modal')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('bottom-tab-profile'));
+    expect(screen.getByTestId('tab-placeholder-profile')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('floating-report-button'));
+    await waitFor(() =>
+      expect(screen.getByTestId('report-creation-modal')).toBeTruthy()
+    );
+  });
+
   it('unregisters the WebView message listener on unmount', async () => {
     const { unmount } = await render(<App />);
     await openFullscreenMap();
