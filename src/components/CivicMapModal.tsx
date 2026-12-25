@@ -140,9 +140,7 @@ export const CivicMapModal = React.memo(function CivicMapModal({
                         styles.filterText,
                         {
                           color: isSelected
-                            ? mapProps.theme.mode === 'dark'
-                              ? mapProps.theme.background
-                              : mapProps.theme.activeGreenText
+                            ? mapProps.theme.accentSolidText
                             : mapProps.theme.textSecondary,
                         },
                       ]}

@@ -578,9 +578,25 @@ export const CivicMapSection = React.memo(function CivicMapSection({
           <Text style={[styles.mapLoadingText, { color: theme.textSecondary }]}>
             Menyiapkan peta...
           </Text>
-          <View style={styles.mapSkeletonRoad} />
-          <View style={[styles.mapSkeletonRoad, styles.mapSkeletonRoadShort]} />
-          <View style={styles.mapSkeletonMarker} />
+          <View
+            style={[
+              styles.mapSkeletonRoad,
+              { backgroundColor: theme.border },
+            ]}
+          />
+          <View
+            style={[
+              styles.mapSkeletonRoad,
+              styles.mapSkeletonRoadShort,
+              { backgroundColor: theme.border },
+            ]}
+          />
+          <View
+            style={[
+              styles.mapSkeletonMarker,
+              { backgroundColor: theme.accent },
+            ]}
+          />
         </LoadingSkeleton>
       )}
 
@@ -671,7 +687,7 @@ export const CivicMapSection = React.memo(function CivicMapSection({
             styles.statusDot,
             {
               backgroundColor: isTracking
-                ? theme.activeGreen
+                ? theme.accent
                 : theme.statusInactiveDot,
             },
           ]}
@@ -703,7 +719,6 @@ const styles = StyleSheet.create({
     width: '75%',
     height: 10,
     borderRadius: 999,
-    backgroundColor: '#8797A8',
   },
   mapSkeletonRoadShort: {
     width: '48%',
@@ -712,7 +727,6 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#148765',
   },
   mapLoadingText: {
     fontSize: 12,

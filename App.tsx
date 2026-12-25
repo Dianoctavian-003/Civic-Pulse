@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   Alert,
   FlatList,
@@ -51,7 +52,7 @@ import {
   useCivicStore,
 } from './src/store/useCivicStore';
 import type { UserReportUpdate } from './src/store/useCivicStore';
-import { resolveThemeColors } from './src/theme/colors';
+import { LIGHT_THEME, resolveThemeColors } from './src/theme/colors';
 import {
   CivicReport,
   CommunityReport,
@@ -76,8 +77,6 @@ function CivicPulseScreen() {
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
   const themePreference = useCivicStore(selectThemePreference);
-  const toggleTheme = useCivicStore((state) => state.toggleTheme);
-
   const theme = useMemo(
     () => resolveThemeColors(themePreference, systemColorScheme),
     [themePreference, systemColorScheme]
@@ -303,10 +302,6 @@ function CivicPulseScreen() {
       sortedReports.find((report) => report.id === detailReportId) ?? null,
     [detailReportId, sortedReports]
   );
-
-  const handleToggleTheme = useCallback(() => {
-    toggleTheme(theme.mode);
-  }, [theme.mode, toggleTheme]);
 
   const handleToggleTracking = useCallback(() => {
     if (isTracking) {
@@ -617,8 +612,6 @@ function CivicPulseScreen() {
           insideCount={insideZonesCount}
           theme={theme}
         />
-
-        {selectedReportBanner}
       </View>
     ),
     [
@@ -638,7 +631,6 @@ function CivicPulseScreen() {
       isMapModalVisible,
       locationError,
       resetMessage,
-      selectedReportBanner,
       sortedReports,
       theme,
       trackingConfig,
@@ -754,6 +746,128 @@ function CivicPulseScreen() {
     ]
   );
 
+  const activeTabTitle =
+    activeTab === 'reports'
+      ? 'Laporan'
+      : activeTab === 'documents'
+        ? 'Dokumen'
+        : 'Profil';
+  const unreadNotificationCount = localNotifications.length;
+  const renderHeaderActions = (isBrandHeader: boolean) => (
+    <View
+      testID="header-secondary-actions"
+      style={styles.headerSecondaryActions}
+    >
+      <Pressable
+        testID="open-local-notifications"
+        onPress={handleOpenNotifications}
+        style={({ pressed }) => [
+          styles.headerActionButton,
+          {
+            backgroundColor: isBrandHeader
+              ? theme.headerActionBg
+              : theme.surfaceMuted,
+            borderColor: isBrandHeader
+              ? theme.headerActionBorder
+              : theme.border,
+          },
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={
+          unreadNotificationCount > 0
+            ? `Buka peringatan lokal, ${unreadNotificationCount} belum dibaca`
+            : 'Buka peringatan lokal'
+        }
+      >
+        <Ionicons
+          name="notifications-outline"
+          size={19}
+          color={isBrandHeader ? theme.headerActionText : theme.text}
+        />
+        {unreadNotificationCount > 0 ? (
+          <View
+            testID="notification-unread-badge"
+            style={[
+              styles.notificationBadge,
+              {
+                backgroundColor: theme.dangerSolid,
+                borderColor: isBrandHeader
+                  ? theme.brandGradientStart
+                  : theme.surface,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.notificationBadgeText,
+                { color: theme.dangerSolidText },
+              ]}
+            >
+              {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+            </Text>
+          </View>
+        ) : null}
+      </Pressable>
+      <Pressable
+        testID="emergency-mode-button"
+        onPress={toggleEmergencyMode}
+        style={({ pressed }) => [
+          styles.emergencyButton,
+          {
+            backgroundColor: isEmergencyMode
+              ? theme.dangerSolid
+              : isBrandHeader
+                ? theme.headerActionBg
+                : theme.dangerBg,
+            borderColor: isEmergencyMode
+              ? theme.dangerSolid
+              : isBrandHeader
+                ? theme.headerActionBorder
+                : theme.dangerBorder,
+          },
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={
+          isEmergencyMode
+            ? 'Nonaktifkan mode darurat'
+            : 'Aktifkan mode darurat'
+        }
+        accessibilityState={{ selected: isEmergencyMode }}
+      >
+        <Ionicons
+          name="warning-outline"
+          size={15}
+          color={
+            isEmergencyMode
+              ? theme.dangerSolidText
+              : isBrandHeader
+                ? theme.headerActionText
+                : theme.dangerText
+          }
+        />
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+          style={[
+            styles.emergencyButtonText,
+            {
+              color: isEmergencyMode
+                ? theme.dangerSolidText
+                : isBrandHeader
+                  ? theme.headerActionText
+                  : theme.dangerText,
+            },
+          ]}
+        >
+          {isEmergencyMode ? 'Darurat Aktif' : 'Mode Darurat'}
+        </Text>
+      </Pressable>
+    </View>
+  );
+
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: theme.background }]}
@@ -761,147 +875,95 @@ function CivicPulseScreen() {
       testID="civic-pulse-root"
     >
       <StatusBar style={theme.statusBarStyle} />
-      <View
-        testID="app-header"
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.surface,
-            borderBottomColor: theme.border,
-          },
-          isLandscape && styles.headerLandscape,
-        ]}
-      >
-        <View testID="header-top-row" style={styles.headerTopRow}>
-          <View style={styles.headerTextGroup}>
-            <View
-              style={[styles.headerLogo, { backgroundColor: theme.accentSoft }]}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              <Ionicons
-                name="pulse-outline"
-                size={20}
-                color={theme.accentText}
-              />
-            </View>
-            <View style={styles.headerTitleGroup}>
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.75}
-                style={[styles.appTitle, { color: theme.text }]}
-              >
-                Civic Pulse
-              </Text>
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.75}
-                style={[styles.appSubtitle, { color: theme.textMuted }]}
-              >
-                Lapor. Peduli. Bersama.
-              </Text>
-            </View>
-          </View>
-
-          <Pressable
-            testID="emergency-mode-button"
-            onPress={toggleEmergencyMode}
-            style={({ pressed }) => [
-              styles.emergencyButton,
-              {
-                backgroundColor: isEmergencyMode
-                  ? theme.dangerSolid
-                  : theme.dangerBg,
-                borderColor: isEmergencyMode
-                  ? theme.dangerSolid
-                  : theme.dangerBorder,
-              },
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              isEmergencyMode
-                ? 'Nonaktifkan mode darurat'
-                : 'Aktifkan mode darurat'
-            }
-            accessibilityState={{ selected: isEmergencyMode }}
-          >
-            <Ionicons
-              name="warning-outline"
-              size={15}
-              color={isEmergencyMode ? theme.dangerSolidText : theme.dangerText}
-            />
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-              style={[
-                styles.emergencyButtonText,
-                {
-                  color: isEmergencyMode
-                    ? theme.dangerSolidText
-                    : theme.dangerText,
-                },
-              ]}
-            >
-              {isEmergencyMode ? 'Darurat Aktif' : 'Mode Darurat'}
-            </Text>
-          </Pressable>
-        </View>
-
-        <View
-          testID="header-secondary-actions"
-          style={styles.headerSecondaryActions}
+      {activeTab === 'home' ? (
+        <LinearGradient
+          testID="app-header"
+          colors={
+            [theme.brandGradientStart, theme.brandGradientEnd] as const
+          }
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[
+            styles.homeHeader,
+            isLandscape && styles.headerLandscape,
+          ]}
         >
-          <Pressable
-            testID="open-local-notifications"
-            onPress={handleOpenNotifications}
-            style={({ pressed }) => [
-              styles.themeToggleButton,
-              {
-                backgroundColor: theme.surfaceMuted,
-                borderColor: theme.border,
-              },
-              pressed && styles.pressed,
+          <View testID="header-top-row" style={styles.homeHeaderTopRow}>
+            <View style={styles.headerTextGroup}>
+              <View
+                style={[
+                  styles.headerLogo,
+                  { backgroundColor: theme.headerActionBg },
+                ]}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
+                <Ionicons
+                  name="pulse-outline"
+                  size={21}
+                  color={theme.headerActionText}
+                />
+              </View>
+              <View style={styles.headerTitleGroup}>
+                <Text
+                  testID="app-header-title"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  style={[
+                    styles.appTitle,
+                    { color: theme.headerActionText },
+                  ]}
+                >
+                  Civic Pulse
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  style={[
+                    styles.appSubtitle,
+                    { color: theme.headerActionText },
+                  ]}
+                >
+                  Lapor. Peduli. Bersama.
+                </Text>
+              </View>
+            </View>
+            {renderHeaderActions(true)}
+          </View>
+          <Text
+            testID="home-header-greeting"
+            style={[
+              styles.homeHeaderGreeting,
+              { color: theme.headerActionText },
             ]}
-            accessibilityRole="button"
-            accessibilityLabel="Buka peringatan lokal"
           >
-            <Ionicons
-              name="notifications-outline"
-              size={18}
-              color={theme.text}
-            />
-          </Pressable>
-          <Pressable
-            testID="theme-toggle-button"
-            onPress={handleToggleTheme}
-            style={({ pressed }) => [
-              styles.themeToggleButton,
-              {
-                backgroundColor: theme.surfaceMuted,
-                borderColor: theme.border,
-              },
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              theme.mode === 'dark'
-                ? 'Ganti ke mode terang'
-                : 'Ganti ke mode gelap'
-            }
-            accessibilityState={{ selected: theme.mode === 'dark' }}
+            Halo!
+          </Text>
+        </LinearGradient>
+      ) : (
+        <View
+          testID="app-header"
+          style={[
+            styles.compactHeader,
+            {
+              backgroundColor: theme.surface,
+              borderBottomColor: theme.border,
+            },
+            isLandscape && styles.headerLandscape,
+          ]}
+        >
+          <Text
+            testID="app-header-title"
+            numberOfLines={1}
+            style={[styles.compactHeaderTitle, { color: theme.text }]}
           >
-            <Ionicons
-              name={theme.mode === 'dark' ? 'moon' : 'sunny'}
-              size={18}
-              color={theme.mode === 'dark' ? theme.warningBorder : theme.text}
-            />
-          </Pressable>
+            {activeTabTitle}
+          </Text>
+          {renderHeaderActions(false)}
         </View>
-      </View>
+      )}
 
       {activeTab === 'home' ? (
         <ScrollView
@@ -956,23 +1018,6 @@ function CivicPulseScreen() {
         onSelectTab={handleSelectTab}
         theme={theme}
       />
-      {activeTab !== 'home' ? (
-        <Pressable
-          testID="floating-report-button"
-          onPress={() => handleOpenReportModal()}
-          style={({ pressed }) => [
-            styles.floatingReportButton,
-            { backgroundColor: theme.accent },
-            pressed && styles.pressed,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Buat laporan baru"
-          accessibilityHint="Membuka kamera dan meminta izin saat diperlukan."
-        >
-          <Ionicons name="add" size={22} color="#FFFFFF" />
-          <Text style={styles.floatingReportText}>+ Lapor</Text>
-        </Pressable>
-      ) : null}
       <ReportCreationModal
         visible={isReportModalVisible}
         theme={theme}
@@ -1066,7 +1111,12 @@ const NavigationTabPlaceholder = React.memo(
             accessibilityRole="button"
             accessibilityLabel="Buka Document Vault"
           >
-            <Text style={styles.tabPlaceholderButtonText}>
+            <Text
+              style={[
+                styles.tabPlaceholderButtonText,
+                { color: theme.accentSolidText },
+              ]}
+            >
               Buka Document Vault
             </Text>
           </Pressable>
@@ -1094,7 +1144,7 @@ function HydratedCivicPulseScreen() {
         <LoadingSkeleton
           key={item}
           testID={`hydration-skeleton-${item}`}
-          color="#DCE5E1"
+          color={LIGHT_THEME.surfaceMuted}
           style={styles.hydrationCard}
         >
           <View style={styles.hydrationLine} />
@@ -1111,7 +1161,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 16,
     gap: 12,
-    backgroundColor: '#F4F7F5',
+    backgroundColor: LIGHT_THEME.background,
   },
   hydrationCard: {
     height: 96,
@@ -1135,13 +1185,21 @@ const styles = StyleSheet.create({
   contentPanel: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
+  homeHeader: {
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 12,
+  },
+  compactHeader: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    gap: 4,
+    gap: 8,
   },
   headerTextGroup: {
     flex: 1,
@@ -1149,43 +1207,73 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 9,
   },
-  headerTopRow: {
+  homeHeaderTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
+  compactHeaderTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  homeHeaderGreeting: {
+    paddingLeft: 2,
+    fontSize: 24,
+    fontWeight: '800',
+  },
   headerSecondaryActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 8,
+    flexShrink: 0,
+    gap: 6,
   },
   headerLogo: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 14,
   },
   headerTitleGroup: {
     flex: 1,
     minWidth: 0,
   },
   appTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '800',
   },
   appSubtitle: {
-    fontSize: 12,
+    fontSize: 10,
   },
-  themeToggleButton: {
+  headerActionButton: {
+    position: 'relative',
+    width: 44,
+    height: 44,
     minWidth: 44,
     minHeight: 44,
-    borderRadius: 22,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  notificationBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderRadius: 9,
+    borderWidth: 2,
+  },
+  notificationBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
   },
   emergencyButton: {
     flexDirection: 'row',
@@ -1194,12 +1282,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     minHeight: 44,
     minWidth: 44,
-    paddingHorizontal: 12,
+    maxWidth: 126,
+    paddingHorizontal: 8,
     borderRadius: 999,
-    gap: 5,
+    gap: 4,
   },
   emergencyButtonText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
   listContent: {
@@ -1246,29 +1335,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
   },
-  floatingReportButton: {
-    position: 'absolute',
-    right: 18,
-    bottom: 76,
-    minHeight: 52,
-    minWidth: 112,
-    paddingHorizontal: 16,
-    borderRadius: 26,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    elevation: 5,
-    shadowColor: '#000000',
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-  },
-  floatingReportText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
   tabPlaceholder: {
     flex: 1,
     justifyContent: 'center',
@@ -1300,7 +1366,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   tabPlaceholderButtonText: {
-    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
   },

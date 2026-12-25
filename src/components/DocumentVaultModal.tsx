@@ -230,9 +230,16 @@ export const DocumentVaultModal = React.memo(function DocumentVaultModal({
               }}
             >
               {deletingPhotoName === selectedPhoto.name ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={theme.dangerSolidText} />
               ) : (
-                <Text style={styles.deleteButtonText}>Hapus Foto</Text>
+                <Text
+                  style={[
+                    styles.deleteButtonText,
+                    { color: theme.dangerSolidText },
+                  ]}
+                >
+                  Hapus Foto
+                </Text>
               )}
             </Pressable>
           </View>
@@ -259,7 +266,14 @@ export const DocumentVaultModal = React.memo(function DocumentVaultModal({
               style={[styles.primaryButton, { backgroundColor: theme.accent }]}
               accessibilityRole="button"
             >
-              <Text style={styles.primaryButtonText}>Coba Lagi</Text>
+              <Text
+                style={[
+                  styles.primaryButtonText,
+                  { color: theme.accentSolidText },
+                ]}
+              >
+                Coba Lagi
+              </Text>
             </Pressable>
           </View>
         ) : photos.length === 0 ? (
@@ -361,7 +375,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   deleteButtonText: {
-    color: '#FFFFFF',
     fontWeight: '800',
   },
   statePanel: {
@@ -395,7 +408,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
   },

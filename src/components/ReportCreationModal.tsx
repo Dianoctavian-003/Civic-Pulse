@@ -25,7 +25,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ViewShot, {
-  captureRef,
   type ViewShotRef,
 } from 'react-native-view-shot';
 import {
@@ -72,6 +71,12 @@ const CATEGORY_TITLES: Record<ReportCategory, string> = {
   facility_damage: 'Kerusakan Fasilitas Umum',
   other: 'Lainnya',
 };
+
+const WATERMARK_CAPTURE_OPTIONS = {
+  format: 'jpg',
+  quality: 0.92,
+  result: 'tmpfile',
+} as const;
 
 function createReportId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -377,6 +382,11 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
       setSaveError('Pastikan foto dan watermark sudah siap sebelum menyimpan.');
       return;
     }
+    const viewShot = viewShotRef.current;
+    if (!viewShot) {
+      setSaveError('Pastikan foto dan watermark sudah siap sebelum menyimpan.');
+      return;
+    }
 
     const trimmedDescription = description.trim();
     const identity: ReporterIdentity = {
@@ -398,12 +408,12 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
     try {
       await saveReporterIdentity(identity);
       const reportId = createReportId();
-      temporaryWatermarkedUri = await captureRef(viewShotRef.current, {
-        format: 'jpg',
-        quality: 0.92,
-        result: 'tmpfile',
-        fileName: reportId,
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => resolve());
+        });
       });
+      temporaryWatermarkedUri = await viewShot.capture();
       const savedPhotoUri = await saveWatermarkedPhoto(
         temporaryWatermarkedUri,
         reportId
@@ -559,7 +569,12 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
                     ]}
                     accessibilityRole="button"
                   >
-                    <Text style={styles.primaryButtonText}>
+                    <Text
+                      style={[
+                        styles.primaryButtonText,
+                        { color: theme.accentSolidText },
+                      ]}
+                    >
                       Buka Pengaturan
                     </Text>
                   </Pressable>
@@ -599,7 +614,14 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
                   ]}
                   accessibilityRole="button"
                 >
-                  <Text style={styles.primaryButtonText}>Coba Lagi</Text>
+                  <Text
+                    style={[
+                      styles.primaryButtonText,
+                      { color: theme.accentSolidText },
+                    ]}
+                  >
+                    Coba Lagi
+                  </Text>
                 </Pressable>
               </View>
             ) : coordinates ? (
@@ -646,9 +668,16 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
                   }}
                 >
                   {isCapturing ? (
-                    <ActivityIndicator color="#FFFFFF" />
+                    <ActivityIndicator color={theme.accentSolidText} />
                   ) : (
-                    <Text style={styles.primaryButtonText}>Ambil Foto</Text>
+                    <Text
+                      style={[
+                        styles.primaryButtonText,
+                        { color: theme.accentSolidText },
+                      ]}
+                    >
+                      Ambil Foto
+                    </Text>
                   )}
                 </Pressable>
               </>
@@ -671,6 +700,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
             {photoUri && coordinates && capturedAt && watermark ? (
               <ViewShot
                 ref={viewShotRef}
+                options={WATERMARK_CAPTURE_OPTIONS}
                 style={[
                   styles.photoFrame,
                   {
@@ -846,9 +876,16 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
               }}
             >
               {isSaving ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={theme.accentSolidText} />
               ) : (
-                <Text style={styles.primaryButtonText}>Simpan Laporan</Text>
+                <Text
+                  style={[
+                    styles.primaryButtonText,
+                    { color: theme.accentSolidText },
+                  ]}
+                >
+                  Simpan Laporan
+                </Text>
               )}
             </Pressable>
           </ScrollView>
@@ -948,7 +985,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '800',
   },

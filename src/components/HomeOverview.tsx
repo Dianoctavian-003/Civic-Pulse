@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { HOME_CATEGORY_OPTIONS } from '../data/reportCategories';
 import type { ThemeColors } from '../theme/colors';
 import type { ReactNode } from 'react';
@@ -22,7 +23,7 @@ interface HomeOverviewProps {
   isTracking: boolean;
   isMapModalVisible: boolean;
   children?: ReactNode;
-  onCreateReport: (category: ReportCategory) => void;
+  onCreateReport: (category?: ReportCategory) => void;
   onViewAllReports: () => void;
   onOpenMap: () => void;
   onOpenReport: (reportId: string) => void;
@@ -55,14 +56,57 @@ export const HomeOverview = React.memo(function HomeOverview({
 
   return (
     <View testID="home-overview" style={styles.container}>
-      <View style={styles.greeting}>
-        <Text style={[styles.greetingTitle, { color: theme.text }]}>
-          Halo, Warga!
-        </Text>
-        <Text style={[styles.greetingSubtitle, { color: theme.textSecondary }]}>
-          Bersama, kita jaga lingkungan sekitar.
-        </Text>
-      </View>
+      <Pressable
+        testID="home-report-banner"
+        onPress={() => onCreateReport()}
+        style={({ pressed }) => [
+          styles.reportBannerPressable,
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel="Buat laporan baru menggunakan kamera"
+        accessibilityHint="Membuka alur kamera untuk membuat laporan."
+      >
+        <LinearGradient
+          colors={
+            [theme.brandGradientStart, theme.brandGradientEnd] as const
+          }
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.reportBanner}
+        >
+          <View style={styles.reportBannerCopy}>
+            <Text
+              style={[
+                styles.reportBannerTitle,
+                { color: theme.headerActionText },
+              ]}
+            >
+              Laporkan kejadian di jalan dengan mudah di sini!
+            </Text>
+            <Text
+              style={[
+                styles.reportBannerSubtitle,
+                { color: theme.headerActionText },
+              ]}
+            >
+              Ambil foto dan tambahkan keterangan.
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.reportBannerIcon,
+              { backgroundColor: theme.headerActionBg },
+            ]}
+          >
+            <Ionicons
+              name="camera-outline"
+              size={24}
+              color={theme.headerActionText}
+            />
+          </View>
+        </LinearGradient>
+      </Pressable>
       {children}
 
       <View style={styles.sectionHeading}>
@@ -271,17 +315,38 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingBottom: 8,
   },
-  greeting: {
-    paddingHorizontal: 18,
-    paddingTop: 6,
+  reportBannerPressable: {
+    marginHorizontal: 16,
+    borderRadius: 18,
+    overflow: 'hidden',
   },
-  greetingTitle: {
-    fontSize: 24,
+  reportBanner: {
+    minHeight: 96,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    gap: 12,
+  },
+  reportBannerCopy: {
+    flex: 1,
+    gap: 5,
+  },
+  reportBannerTitle: {
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '800',
   },
-  greetingSubtitle: {
-    marginTop: 2,
-    fontSize: 13,
+  reportBannerSubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  reportBannerIcon: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
   },
   sectionHeading: {
     minHeight: 44,

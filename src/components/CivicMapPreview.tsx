@@ -43,7 +43,7 @@ export const CivicMapPreview = React.memo(function CivicMapPreview({
       <View
         style={[
           styles.mapArtwork,
-          { backgroundColor: theme.mode === 'dark' ? '#172638' : '#DDE8E5' },
+          { backgroundColor: theme.surfaceMuted },
         ]}
         pointerEvents="none"
       >
@@ -51,21 +51,21 @@ export const CivicMapPreview = React.memo(function CivicMapPreview({
           style={[
             styles.road,
             styles.diagonalRoad,
-            { backgroundColor: theme.mode === 'dark' ? '#334155' : '#FFFFFF' },
+            { backgroundColor: theme.surface },
           ]}
         />
         <View
           style={[
             styles.road,
             styles.horizontalRoad,
-            { backgroundColor: theme.mode === 'dark' ? '#334155' : '#FFFFFF' },
+            { backgroundColor: theme.surface },
           ]}
         />
         <View
           style={[
             styles.road,
             styles.verticalRoad,
-            { backgroundColor: theme.mode === 'dark' ? '#334155' : '#FFFFFF' },
+            { backgroundColor: theme.surface },
           ]}
         />
         <View
@@ -95,37 +95,42 @@ export const CivicMapPreview = React.memo(function CivicMapPreview({
               : 'Lokasi saya belum aktif'}
           </Text>
         </View>
-        <View style={[styles.expandHint, { backgroundColor: theme.overlayBg }]}>
-          <Ionicons
-            name="expand-outline"
-            size={17}
-            color={theme.overlayText}
-          />
-          <Text style={[styles.expandText, { color: theme.overlayText }]}>
-            Ketuk untuk memperbesar
-          </Text>
-        </View>
-        <View
-          style={[styles.trackingPill, { backgroundColor: theme.overlayBg }]}
-          testID="tracking-profile-pill"
-          pointerEvents="none"
-        >
+        <View testID="map-preview-bottom-actions" style={styles.bottomActions}>
           <View
-            style={[
-              styles.statusDot,
-              {
-                backgroundColor: isTracking
-                  ? theme.activeGreen
-                  : theme.statusInactiveDot,
-              },
-            ]}
-          />
-          <Text
-            style={[styles.trackingText, { color: theme.overlayText }]}
-            numberOfLines={1}
+            style={[styles.trackingPill, { backgroundColor: theme.overlayBg }]}
+            testID="tracking-profile-pill"
+            pointerEvents="none"
           >
-            {trackingConfig.label} • {zoneCount} Zona
-          </Text>
+            <View
+              style={[
+                styles.statusDot,
+                {
+                  backgroundColor: isTracking
+                    ? theme.accent
+                    : theme.statusInactiveDot,
+                },
+              ]}
+            />
+            <Text
+              style={[styles.trackingText, { color: theme.overlayText }]}
+              numberOfLines={1}
+            >
+              {trackingConfig.label} • {zoneCount} Zona
+            </Text>
+          </View>
+          <View
+            testID="map-preview-expand-hint"
+            style={[styles.expandHint, { backgroundColor: theme.overlayBg }]}
+          >
+            <Ionicons
+              name="expand-outline"
+              size={17}
+              color={theme.overlayText}
+            />
+            <Text style={[styles.expandText, { color: theme.overlayText }]}>
+              Ketuk untuk memperbesar
+            </Text>
+          </View>
         </View>
       </View>
     </Pressable>
@@ -203,26 +208,30 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
   },
-  expandHint: {
+  bottomActions: {
     position: 'absolute',
+    left: 10,
     right: 10,
     bottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  expandHint: {
     minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     borderRadius: 999,
-    gap: 6,
+    gap: 4,
   },
   expandText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
   },
   trackingPill: {
-    position: 'absolute',
-    left: 10,
-    bottom: 10,
-    maxWidth: '58%',
+    flex: 1,
+    minWidth: 0,
     minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',

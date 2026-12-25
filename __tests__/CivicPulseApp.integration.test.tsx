@@ -16,6 +16,24 @@ jest.mock('expo-screen-orientation', () => ({
   unlockAsync: jest.fn().mockResolvedValue(undefined),
 }));
 
+jest.mock('expo-linear-gradient', () => {
+  const ReactLib = require('react');
+  const { View } = require('react-native');
+  return {
+    LinearGradient: ({
+      colors: _colors,
+      start: _start,
+      end: _end,
+      ...props
+    }: {
+      colors: string[];
+      start?: object;
+      end?: object;
+      [key: string]: unknown;
+    }) => ReactLib.createElement(View, props),
+  };
+});
+
 jest.mock('react-native-reanimated', () => {
   const ReactLib = require('react');
   const { View } = require('react-native');
@@ -279,16 +297,17 @@ describe('Civic Pulse Integration Tests', () => {
 
     expect(screen.getByText('Civic Pulse')).toBeTruthy();
     expect(screen.getByText('Lapor. Peduli. Bersama.')).toBeTruthy();
-    expect(screen.getByText('Halo, Warga!')).toBeTruthy();
-    expect(screen.queryByText('Laporkan kejadian di jalan dengan mudah di sini!'))
-      .toBeNull();
-    expect(screen.queryByTestId('floating-report-button')).toBeNull();
-    expect(screen.getByTestId('open-local-notifications')).toBeTruthy();
-    expect(screen.getByTestId('theme-toggle-button')).toBeTruthy();
+    expect(screen.getByTestId('home-header-greeting')).toHaveTextContent(
+      'Halo!'
+    );
     expect(
-      StyleSheet.flatten(screen.getByTestId('app-header').props.style)
-        .flexDirection
-    ).toBe('column');
+      screen.getByText('Laporkan kejadian di jalan dengan mudah di sini!')
+    ).toBeTruthy();
+    expect(screen.getByTestId('home-report-banner')).toBeTruthy();
+    expect(screen.queryByTestId('floating-report-button')).toBeNull();
+    expect(screen.queryByTestId('theme-toggle-button')).toBeNull();
+    expect(screen.getByTestId('open-local-notifications')).toBeTruthy();
+    expect(screen.getByTestId('emergency-mode-button')).toBeTruthy();
     expect(
       StyleSheet.flatten(screen.getByTestId('header-top-row').props.style)
         .flexDirection
@@ -296,8 +315,8 @@ describe('Civic Pulse Integration Tests', () => {
     expect(
       StyleSheet.flatten(
         screen.getByTestId('header-secondary-actions').props.style
-      ).justifyContent
-    ).toBe('flex-end');
+      ).flexDirection
+    ).toBe('row');
     expect(screen.getByTestId('home-dashboard')).toBeTruthy();
     expect(screen.getByTestId('home-overview')).toBeTruthy();
     expect(screen.getByTestId('local-storage-info')).toHaveTextContent(
@@ -325,6 +344,19 @@ describe('Civic Pulse Integration Tests', () => {
       screen.getByTestId('open-fullscreen-map-button').props.accessibilityHint
     ).toBe('Membuka peta interaktif layar penuh');
     expect(screen.getByText('Ketuk untuk memperbesar')).toBeTruthy();
+    const previewActionsStyle = StyleSheet.flatten(
+      screen.getByTestId('map-preview-bottom-actions').props.style
+    );
+    expect(previewActionsStyle.flexDirection).toBe('row');
+    expect(
+      StyleSheet.flatten(screen.getByTestId('tracking-profile-pill').props.style)
+        .flex
+    ).toBe(1);
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId('map-preview-expand-hint').props.style
+      ).position
+    ).not.toBe('absolute');
     expect(screen.queryByTestId('civic-map-view')).toBeNull();
 
     await openFullscreenMap();
@@ -366,7 +398,8 @@ describe('Civic Pulse Integration Tests', () => {
 
     await fireEvent.press(screen.getByTestId('close-fullscreen-map-button'));
     await openReportsTab();
-    expect(screen.getByTestId('floating-report-button')).toBeTruthy();
+    expect(screen.queryByTestId('floating-report-button')).toBeNull();
+    expect(screen.getByTestId('app-header-title')).toHaveTextContent('Laporan');
     expect(
       screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
     ).toBeTruthy();
@@ -391,6 +424,12 @@ describe('Civic Pulse Integration Tests', () => {
     });
     await render(<App />);
 
+    expect(screen.getByTestId('notification-unread-badge')).toHaveTextContent(
+      '1'
+    );
+    expect(
+      screen.getByTestId('open-local-notifications').props.accessibilityLabel
+    ).toContain('1 belum dibaca');
     await fireEvent.press(screen.getByTestId('open-local-notifications'));
     expect(screen.getByTestId('local-notifications-modal')).toBeTruthy();
     expect(screen.getByText('Laporan tersimpan')).toBeTruthy();
@@ -468,7 +507,7 @@ describe('Civic Pulse Integration Tests', () => {
     );
   });
 
-  it('navigates the four bottom tabs and keeps the report action available', async () => {
+  it('navigates tabs and opens report creation from the home banner only', async () => {
     await render(<App />);
 
     const tabIds = ['home', 'reports', 'documents', 'profile'];
@@ -485,6 +524,7 @@ describe('Civic Pulse Integration Tests', () => {
     ).toBe(true);
     expect(screen.getByTestId('reports-list')).toBeTruthy();
     expect(screen.getByTestId('report-card-rep-001')).toBeTruthy();
+    expect(screen.queryByTestId('floating-report-button')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('bottom-tab-documents'));
     expect(screen.getByTestId('tab-placeholder-documents')).toBeTruthy();
@@ -493,13 +533,19 @@ describe('Civic Pulse Integration Tests', () => {
 
     await fireEvent.press(screen.getByTestId('bottom-tab-profile'));
     expect(screen.getByTestId('profile-screen')).toBeTruthy();
+    expect(screen.queryByTestId('floating-report-button')).toBeNull();
     await waitFor(() =>
       expect(screen.queryByTestId('profile-identity-loading')).toBeNull()
     );
 
-    await fireEvent.press(screen.getByTestId('floating-report-button'));
+    await fireEvent.press(screen.getByTestId('bottom-tab-home'));
+    expect(screen.queryByTestId('floating-report-button')).toBeNull();
+    await fireEvent.press(screen.getByTestId('home-report-banner'));
     await waitFor(() =>
       expect(screen.getByTestId('report-creation-modal')).toBeTruthy()
+    );
+    expect(screen.getByTestId('report-selected-category')).toHaveTextContent(
+      /Kategori: Jalan Berlubang/
     );
   });
 
@@ -961,6 +1007,9 @@ describe('Civic Pulse Integration Tests', () => {
     });
 
     expect(useCivicStore.getState().selectedReportId).toBe('rep-002');
+    expect(screen.queryByTestId('selected-report-banner')).toBeNull();
+    await fireEvent.press(screen.getByTestId('close-fullscreen-map-button'));
+    await openReportsTab();
     expect(screen.getByTestId('selected-report-banner')).toHaveTextContent(
       /Terpilih: Genangan Banjir Setinggi 35 cm/
     );
@@ -1250,12 +1299,12 @@ describe('Civic Pulse Integration Tests', () => {
       LIGHT_THEME.inactiveButtonBg
     );
 
-    // Activating simulation turns Simulasi Sekitar green
+    // Active controls use the blue brand color.
     await fireEvent.press(simBtn);
     expect(
       StyleSheet.flatten(screen.getByTestId('simulate-nearby-button').props.style)
         .backgroundColor
-    ).toBe(LIGHT_THEME.activeGreen);
+    ).toBe(LIGHT_THEME.accent);
     expect(
       screen.getByTestId('simulate-nearby-button').props.accessibilityState
     ).toEqual({ selected: true });
@@ -1341,7 +1390,7 @@ describe('Civic Pulse Integration Tests', () => {
     expect(useCivicStore.getState().selectedReportId).toBe('rep-001');
   });
 
-  it('keeps OSM tiles and applies a dark tile filter with the selected theme', async () => {
+  it('keeps theme controls in Profile and applies the selected theme to map tiles', async () => {
     const colorSchemeSpy = jest
       .spyOn(ReactNative, 'useColorScheme')
       .mockReturnValue('dark');
@@ -1355,7 +1404,7 @@ describe('Civic Pulse Integration Tests', () => {
         StyleSheet.flatten(screen.getByTestId('civic-pulse-root').props.style)
           .backgroundColor
       ).toBe(DARK_THEME.background);
-      expect(screen.getByTestId('theme-toggle-button')).toHaveTextContent('moon');
+      expect(screen.queryByTestId('theme-toggle-button')).toBeNull();
       const mapView = screen.getByTestId('civic-map-view');
       const mapHtml = mapView.props.accessibilityHint;
       expect(mapHtml).toContain(
@@ -1369,28 +1418,24 @@ describe('Civic Pulse Integration Tests', () => {
         )
       ).toBe(true);
 
-      // Manual press overrides system dark -> light
-      await fireEvent.press(screen.getByTestId('theme-toggle-button'));
+      await fireEvent.press(screen.getByTestId('close-fullscreen-map-button'));
+      await fireEvent.press(screen.getByTestId('bottom-tab-profile'));
+      await waitFor(() =>
+        expect(screen.queryByTestId('profile-identity-loading')).toBeNull()
+      );
+      await fireEvent.press(screen.getByTestId('profile-theme-light'));
       expect(useCivicStore.getState().themePreference).toBe('light');
       expect(
         StyleSheet.flatten(screen.getByTestId('civic-pulse-root').props.style)
           .backgroundColor
       ).toBe(LIGHT_THEME.background);
-      expect(screen.getByTestId('theme-toggle-button')).toHaveTextContent('sunny');
-      expect(screen.getByTestId('civic-map-view').props.accessibilityHint).toBe(
-        mapHtml
-      );
-      expect(
-        mockWebViewInjectJavaScript.mock.calls.some(([script]) =>
-          script.includes(LIGHT_THEME.selectedMarkerBg) &&
-          script.includes('"themeMode":"light"')
-        )
-      ).toBe(true);
-
-      // Manual press again -> dark
-      await fireEvent.press(screen.getByTestId('theme-toggle-button'));
+      await fireEvent.press(screen.getByTestId('profile-theme-dark'));
       expect(useCivicStore.getState().themePreference).toBe('dark');
-      expect(screen.getByTestId('theme-toggle-button')).toHaveTextContent('moon');
+      expect(screen.queryByTestId('theme-toggle-button')).toBeNull();
+      expect(
+        StyleSheet.flatten(screen.getByTestId('civic-pulse-root').props.style)
+          .backgroundColor
+      ).toBe(DARK_THEME.background);
     } finally {
       colorSchemeSpy.mockRestore();
     }

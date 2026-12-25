@@ -46,9 +46,11 @@ src/
 ```
 
 ### Redesain antarmuka (bertahap)
-- Tab bawah state-based menyediakan Beranda, Laporan, Dokumen, dan Profil; tombol **+ Lapor** tetap tersedia di luar Beranda dan membuka alur kamera yang sudah ada.
-- Header menempatkan Mode Darurat di samping identitas aplikasi, dengan lonceng peringatan lokal dan pilihan tema pada baris bawah. Beranda menyapa “Halo, Warga!”, menempatkan kontrol GPS, simulasi, reset, dan status GPS sebelum delapan pintasan kategori, tanpa banner promosi atau tombol **+ Lapor** mengambang. Kategori membuka alur kamera dengan pilihan kategori terisi; “Lihat Semua” membuka tab Laporan.
+- Tab bawah state-based menyediakan Beranda, Laporan, Dokumen, dan Profil. Pembuatan laporan tersedia melalui banner kamera dan delapan pintasan kategori di Beranda; tidak ada tombol laporan mengambang.
+- Header Beranda memakai gradien biru, logo, judul, tagline, sapaan “Halo!”, lonceng dengan badge peringatan belum dibaca, dan Mode Darurat dalam satu baris tindakan. Tab lain memakai header ringkas berjudul sesuai tab. Pilihan tema tersedia di Profil, bukan di header.
+- Beranda menempatkan banner pembuatan laporan, kontrol GPS, simulasi, reset, dan status GPS sebelum kategori. Banner laporan terpilih hanya tampil di tab Laporan; “Lihat Semua” membuka tab tersebut.
 - Pratinjau peta Beranda disertai laporan terbaru beserta jarak. Peta layar penuh memiliki bar filter kategori setinggi chip yang tidak mengambil ruang fleksibel dari peta, memulihkan posisi dan zoom selama sesi, serta tetap menampilkan banner geofence.
+- Token tema memakai biru sebagai warna brand/aksen; hijau dipakai untuk status sukses dan aman. Komponen menggunakan token untuk menjaga kontras pada tema terang dan gelap.
 - Ikon lonceng membuka riwayat lokal untuk laporan yang tersimpan dan transisi masuk/keluar geofence. Riwayat disimpan di Zustand/AsyncStorage dengan batas 50 item; fitur ini bukan notifikasi push.
 - Kategori Beranda: Jalan Berlubang, Pohon Tumbang, Banjir, Tanah Longsor, Lampu Jalan Mati, Sampah Menumpuk, Kerusakan Fasilitas Umum, dan Lainnya. Kategori lama (jembatan dan drainase) dipertahankan agar laporan tersimpan dan data contoh tetap terbaca. Warna serta marker peta mengikuti kategori.
 - Laporan menampilkan kartu dengan thumbnail foto Vault atau placeholder, kategori, status, urgensi, jarak, waktu, dan upvote; pencarian RxJS, filter kategori, dan status koneksi berada pada layar ini.

@@ -507,7 +507,9 @@ const ProfileButton = React.memo(function ProfileButton({
       <Text
         style={[
           styles.profileButtonText,
-          { color: secondary ? theme.text : '#FFFFFF' },
+          {
+            color: secondary ? theme.text : theme.accentSolidText,
+          },
         ]}
       >
         {label}

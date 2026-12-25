@@ -142,9 +142,7 @@ export const CategoryFilterBar = React.memo(function CategoryFilterBar({
                   styles.chipLabel,
                   {
                     color: isActive
-                      ? theme.mode === 'dark'
-                        ? theme.background
-                        : theme.activeGreenText
+                      ? theme.accentSolidText
                       : theme.textSecondary,
                   },
                 ]}

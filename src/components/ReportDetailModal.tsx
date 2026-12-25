@@ -239,9 +239,7 @@ export const ReportDetailModal = React.memo(function ReportDetailModal({
                             styles.choiceText,
                             {
                               color: selected
-                                ? theme.mode === 'dark'
-                                  ? theme.background
-                                  : '#FFFFFF'
+                                ? theme.accentSolidText
                                 : theme.text,
                             },
                           ]}
@@ -311,9 +309,7 @@ export const ReportDetailModal = React.memo(function ReportDetailModal({
                             styles.choiceText,
                             {
                               color: selected
-                                ? theme.mode === 'dark'
-                                  ? theme.background
-                                  : '#FFFFFF'
+                                ? theme.accentSolidText
                                 : theme.text,
                             },
                           ]}
@@ -361,7 +357,14 @@ export const ReportDetailModal = React.memo(function ReportDetailModal({
                     accessibilityRole="button"
                     accessibilityLabel="Simpan perubahan laporan"
                   >
-                    <Text style={styles.primaryButtonText}>Simpan</Text>
+                    <Text
+                      style={[
+                        styles.primaryButtonText,
+                        { color: theme.accentSolidText },
+                      ]}
+                    >
+                      Simpan
+                    </Text>
                   </Pressable>
                 </View>
               </ScrollView>
@@ -462,8 +465,19 @@ export const ReportDetailModal = React.memo(function ReportDetailModal({
                     accessibilityRole="button"
                     accessibilityLabel="Edit laporan"
                   >
-                    <Ionicons name="create-outline" size={18} color="#FFFFFF" />
-                    <Text style={styles.primaryButtonText}>Edit Laporan</Text>
+                    <Ionicons
+                      name="create-outline"
+                      size={18}
+                      color={theme.accentSolidText}
+                    />
+                    <Text
+                      style={[
+                        styles.primaryButtonText,
+                        { color: theme.accentSolidText },
+                      ]}
+                    >
+                      Edit Laporan
+                    </Text>
                   </Pressable>
                   <Pressable
                     testID="delete-user-report-button"
@@ -654,7 +668,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '800',
   },

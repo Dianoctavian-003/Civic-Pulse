@@ -71,10 +71,18 @@ jest.mock('react-native-view-shot', () => {
   const captureRef = jest.fn().mockResolvedValue('file:///cache/watermarked.jpg');
   const ViewShot = ReactLib.forwardRef(
     (
-      props: { children?: React.ReactNode; style?: object },
+      props: {
+        children?: React.ReactNode;
+        options?: object;
+        style?: object;
+      },
       ref: React.ForwardedRef<object>
     ) => {
-      ReactLib.useImperativeHandle(ref, () => ({}), []);
+      ReactLib.useImperativeHandle(
+        ref,
+        () => ({ capture: () => captureRef({}, props.options) }),
+        [props.options]
+      );
       return ReactLib.createElement(View, { style: props.style }, props.children);
     }
   );
@@ -159,6 +167,10 @@ describe('Report creation integration', () => {
 
     await fireEvent.press(screen.getByTestId('take-report-photo-button'));
     const photo = screen.getByTestId('captured-report-photo');
+    expect(
+      screen.getByTestId('save-report-button').props.accessibilityState.disabled
+    ).toBe(true);
+    expect(captureRef).not.toHaveBeenCalled();
     await act(async () => {
       photo.props.onLoad();
     });
@@ -189,6 +201,7 @@ describe('Report creation integration', () => {
       '+628123456789'
     );
     await fireEvent.press(screen.getByTestId('report-category-flooding'));
+    expect(captureRef).not.toHaveBeenCalled();
     expect(
       screen.getByTestId('report-description-input').props.value
     ).toBe('Lubang jalan membahayakan pengendara.');
@@ -201,7 +214,7 @@ describe('Report creation integration', () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(captureRef).toHaveBeenCalledWith(
       expect.any(Object),
-      expect.objectContaining({ format: 'jpg', result: 'tmpfile' })
+      { format: 'jpg', quality: 0.92, result: 'tmpfile' }
     );
     expect(saveWatermarkedPhoto).toHaveBeenCalledWith(
       'file:///cache/watermarked.jpg',

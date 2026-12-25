@@ -41,10 +41,10 @@ export const HomeGpsControls = React.memo(function HomeGpsControls({
             styles.toolbarButton,
             {
               backgroundColor: isTracking
-                ? theme.activeGreen
+                ? theme.accent
                 : theme.inactiveButtonBg,
               borderColor: isTracking
-                ? theme.activeGreenBorder
+                ? theme.accent
                 : theme.inactiveButtonBorder,
             },
             pressed && styles.pressed,
@@ -58,7 +58,7 @@ export const HomeGpsControls = React.memo(function HomeGpsControls({
           <Ionicons
             name={isTracking ? 'pause-circle' : 'navigate'}
             size={16}
-            color={isTracking ? theme.activeGreenText : theme.inactiveButtonText}
+            color={isTracking ? theme.accentSolidText : theme.inactiveButtonText}
           />
           <Text
             numberOfLines={1}
@@ -69,7 +69,7 @@ export const HomeGpsControls = React.memo(function HomeGpsControls({
               styles.toolbarButtonText,
               {
                 color: isTracking
-                  ? theme.activeGreenText
+                  ? theme.accentSolidText
                   : theme.inactiveButtonText,
               },
             ]}
@@ -85,10 +85,10 @@ export const HomeGpsControls = React.memo(function HomeGpsControls({
             styles.toolbarButton,
             {
               backgroundColor: isSimulated
-                ? theme.activeGreen
+                ? theme.accent
                 : theme.inactiveButtonBg,
               borderColor: isSimulated
-                ? theme.activeGreenBorder
+                ? theme.accent
                 : theme.inactiveButtonBorder,
             },
             pressed && styles.pressed,
@@ -100,7 +100,7 @@ export const HomeGpsControls = React.memo(function HomeGpsControls({
           <Ionicons
             name="locate-outline"
             size={15}
-            color={isSimulated ? theme.activeGreenText : theme.inactiveButtonText}
+            color={isSimulated ? theme.accentSolidText : theme.inactiveButtonText}
           />
           <Text
             numberOfLines={1}
@@ -111,7 +111,7 @@ export const HomeGpsControls = React.memo(function HomeGpsControls({
               styles.toolbarButtonText,
               {
                 color: isSimulated
-                  ? theme.activeGreenText
+                  ? theme.accentSolidText
                   : theme.inactiveButtonText,
               },
             ]}
@@ -177,7 +177,11 @@ export const HomeGpsControls = React.memo(function HomeGpsControls({
             },
           ]}
         >
-          <Ionicons name="checkmark-circle" size={16} color={theme.accent} />
+          <Ionicons
+            name="checkmark-circle"
+            size={16}
+            color={theme.activeGreen}
+          />
           <Text style={[styles.infoText, { color: theme.safeText }]}>
             {resetMessage}
           </Text>
@@ -200,7 +204,7 @@ export const HomeGpsControls = React.memo(function HomeGpsControls({
                   backgroundColor: isSimulated
                     ? theme.warningBorder
                     : isTracking
-                      ? theme.activeGreen
+                      ? theme.accent
                       : theme.statusInactiveDot,
                 },
               ]}
