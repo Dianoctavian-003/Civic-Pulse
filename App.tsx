@@ -19,10 +19,11 @@ import { CategoryFilterBar } from './src/components/CategoryFilterBar';
 import { BottomTabBar, CivicPulseTab } from './src/components/BottomTabBar';
 import { CivicMapModal } from './src/components/CivicMapModal';
 import type { CivicMapViewport } from './src/components/CivicMapSection';
-import { CivicMapPreview } from './src/components/CivicMapPreview';
 import { DocumentVaultModal } from './src/components/DocumentVaultModal';
 import { GeofenceBanner } from './src/components/GeofenceBanner';
+import { HomeOverview } from './src/components/HomeOverview';
 import { LoadingSkeleton } from './src/components/LoadingSkeleton';
+import { LocalNotificationModal } from './src/components/LocalNotificationModal';
 import { ReportCard } from './src/components/ReportCard';
 import { ReportCreationModal } from './src/components/ReportCreationModal';
 import { ReportDetailModal } from './src/components/ReportDetailModal';
@@ -90,6 +91,9 @@ function CivicPulseScreen() {
   const locationError = useCivicStore(selectLocationError);
   const reports = useCivicStore(selectReports);
   const userReports = useCivicStore(selectUserReports);
+  const localNotifications = useCivicStore(
+    (state) => state.localNotifications
+  );
   const disasterZones = useCivicStore(selectDisasterZones);
   const selectedReportId = useCivicStore(selectSelectedReportId);
   const activeCategoryFilter = useCivicStore(selectActiveCategoryFilter);
@@ -108,6 +112,9 @@ function CivicPulseScreen() {
   );
   const resetDemoData = useCivicStore((state) => state.resetDemoData);
   const addReport = useCivicStore((state) => state.addReport);
+  const addLocalNotification = useCivicStore(
+    (state) => state.addLocalNotification
+  );
   const updateUserReport = useCivicStore((state) => state.updateUserReport);
   const removeUserReport = useCivicStore((state) => state.removeUserReport);
   const removeReportPhoto = useCivicStore((state) => state.removeReportPhoto);
@@ -127,14 +134,22 @@ function CivicPulseScreen() {
   const [activeTab, setActiveTab] = useState<CivicPulseTab>('home');
   const [isMapModalVisible, setIsMapModalVisible] = useState(false);
   const [mapViewport, setMapViewport] = useState<CivicMapViewport | null>(null);
+  const [mapCategoryFilter, setMapCategoryFilter] = useState<
+    CivicReport['category'] | 'all'
+  >('all');
   const [isReportModalVisible, setIsReportModalVisible] = useState(false);
+  const [reportCategory, setReportCategory] =
+    useState<CivicReport['category']>('road_damage');
   const [detailReportId, setDetailReportId] = useState<string | null>(null);
   const [isVaultModalVisible, setIsVaultModalVisible] = useState(false);
+  const [isNotificationsModalVisible, setIsNotificationsModalVisible] =
+    useState(false);
   const [isResetActive, setIsResetActive] = useState(false);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resetBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submittedLocalReportIdsRef = useRef(new Set<string>());
+  const previousGeofenceStateRef = useRef<Map<string, boolean> | null>(null);
   const isFlexibleOrientation = isMapModalVisible || isReportModalVisible;
 
   useEffect(() => {
@@ -237,9 +252,44 @@ function CivicPulseScreen() {
     return evaluateDisasterGeofences(referenceCoords, disasterZones);
   }, [disasterZones, userCoords]);
 
+  useEffect(() => {
+    if (!userCoords) {
+      previousGeofenceStateRef.current = null;
+      return;
+    }
+
+    const previousState = previousGeofenceStateRef.current;
+    if (previousState) {
+      geofenceAlerts.forEach((alert) => {
+        const wasInside = previousState.get(alert.zone.id);
+        if (wasInside === undefined || wasInside === alert.isInside) {
+          return;
+        }
+
+        const entered = alert.isInside;
+        addLocalNotification({
+          kind: entered ? 'geofence_entered' : 'geofence_exited',
+          title: entered ? 'Memasuki zona geofence' : 'Keluar dari zona geofence',
+          message: `${entered ? 'Anda memasuki' : 'Anda keluar dari'} ${alert.zone.name}.`,
+        });
+      });
+    }
+    previousGeofenceStateRef.current = new Map(
+      geofenceAlerts.map((alert) => [alert.zone.id, alert.isInside])
+    );
+  }, [addLocalNotification, geofenceAlerts, userCoords]);
+
   const insideZonesCount = useMemo(
     () => geofenceAlerts.filter((alert) => alert.isInside).length,
     [geofenceAlerts]
+  );
+
+  const mapReports = useMemo(
+    () =>
+      mapCategoryFilter === 'all'
+        ? sortedReports
+        : sortedReports.filter((report) => report.category === mapCategoryFilter),
+    [mapCategoryFilter, sortedReports]
   );
 
   const selectedReport = useMemo(
@@ -300,9 +350,13 @@ function CivicPulseScreen() {
     setSearchInputValue(query);
   }, []);
 
-  const handleOpenReportModal = useCallback(() => {
-    setIsReportModalVisible(true);
-  }, []);
+  const handleOpenReportModal = useCallback(
+    (category: CivicReport['category'] = 'road_damage') => {
+      setReportCategory(category);
+      setIsReportModalVisible(true);
+    },
+    []
+  );
 
   const handleSelectTab = useCallback((tab: CivicPulseTab) => {
     setActiveTab(tab);
@@ -310,6 +364,10 @@ function CivicPulseScreen() {
 
   const handleOpenMapModal = useCallback(() => {
     setIsMapModalVisible(true);
+  }, []);
+
+  const handleOpenNotifications = useCallback(() => {
+    setIsNotificationsModalVisible(true);
   }, []);
 
   const handleOpenVaultModal = useCallback(() => {
@@ -332,16 +390,32 @@ function CivicPulseScreen() {
     setIsVaultModalVisible(false);
   }, []);
 
+  const handleCloseNotifications = useCallback(() => {
+    setIsNotificationsModalVisible(false);
+  }, []);
+
+  const handleViewAllReports = useCallback(() => {
+    setCategoryFilter('all');
+    setSearchQuery('');
+    setSearchInputValue('');
+    setActiveTab('reports');
+  }, [setCategoryFilter]);
+
   const handleSaveReport = useCallback(
     (report: CivicReport) => {
       addReport(report);
+      addLocalNotification({
+        kind: 'report_saved',
+        title: 'Laporan tersimpan',
+        message: `"${report.title}" tersimpan di perangkat ini.`,
+      });
       setCategoryFilter('all');
       setSearchQuery('');
       setSearchInputValue('');
       selectReport(report.id);
       setIsReportModalVisible(false);
     },
-    [addReport, selectReport, setCategoryFilter]
+    [addLocalNotification, addReport, selectReport, setCategoryFilter]
   );
 
   const handlePhotoDeleted = useCallback(
@@ -491,6 +565,20 @@ function CivicPulseScreen() {
   const homeContent = useMemo(
     () => (
       <View testID="home-dashboard" style={styles.homeContent}>
+        <HomeOverview
+          theme={theme}
+          reports={sortedReports}
+          userCoords={userCoords}
+          zoneCount={disasterZones.length}
+          trackingConfig={trackingConfig}
+          isTracking={isTracking}
+          isMapModalVisible={isMapModalVisible}
+          onCreateReport={handleOpenReportModal}
+          onViewAllReports={handleViewAllReports}
+          onOpenMap={handleOpenMapModal}
+          onOpenReport={handleOpenReportDetails}
+        />
+
         <View testID="toolbar-row" style={styles.toolbarRow}>
           <Pressable
             testID="tracking-toggle-button"
@@ -630,46 +718,6 @@ function CivicPulseScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.reportActionsRow}>
-          <Pressable
-            testID="create-report-button"
-            onPress={handleOpenReportModal}
-            style={({ pressed }) => [
-              styles.reportActionButton,
-              { backgroundColor: theme.accent, borderColor: theme.accent },
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Buat laporan dengan foto"
-          >
-            <Ionicons name="camera-outline" size={18} color="#FFFFFF" />
-            <Text style={styles.reportActionText}>Buat Laporan</Text>
-          </Pressable>
-          <Pressable
-            testID="open-document-vault-button"
-            onPress={handleOpenVaultModal}
-            style={({ pressed }) => [
-              styles.reportActionButton,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-              },
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Buka Document Vault"
-          >
-            <Ionicons
-              name="folder-open-outline"
-              size={18}
-              color={theme.accent}
-            />
-            <Text style={[styles.reportActionText, { color: theme.text }]}>
-              Document Vault
-            </Text>
-          </Pressable>
-        </View>
-
         {resetMessage ? (
           <View
             testID="reset-feedback-banner"
@@ -790,39 +838,28 @@ function CivicPulseScreen() {
           theme={theme}
         />
 
-        {!isMapModalVisible ? (
-          <CivicMapPreview
-            userCoords={userCoords}
-            reportCount={filteredReports.length}
-            zoneCount={disasterZones.length}
-            trackingConfig={trackingConfig}
-            isTracking={isTracking}
-            theme={theme}
-            onPress={handleOpenMapModal}
-          />
-        ) : null}
-
         {selectedReportBanner}
       </View>
     ),
     [
       disasterZones,
-      filteredReports,
       geofenceAlerts,
       handleOpenReportModal,
       handleOpenMapModal,
-      handleOpenVaultModal,
+      handleOpenReportDetails,
       handleReset,
       handleSimulateNearby,
       handleToggleTracking,
+      handleViewAllReports,
       insideZonesCount,
       isResetActive,
-      isMapModalVisible,
       isSimulated,
       isTracking,
+      isMapModalVisible,
       locationError,
       resetMessage,
       selectedReportBanner,
+      sortedReports,
       theme,
       trackingConfig,
       userCoords,
@@ -955,15 +992,45 @@ function CivicPulseScreen() {
         ]}
       >
         <View style={styles.headerTextGroup}>
-          <Text style={[styles.appTitle, { color: theme.text }]}>
-            Civic Pulse
-          </Text>
-          <Text style={[styles.appSubtitle, { color: theme.textMuted }]}>
-            SDG 11 · Mitigasi & Infrastruktur Warga
-          </Text>
+          <View
+            style={[styles.headerLogo, { backgroundColor: theme.accentSoft }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Ionicons name="pulse-outline" size={20} color={theme.accentText} />
+          </View>
+          <View style={styles.headerTitleGroup}>
+            <Text style={[styles.appTitle, { color: theme.text }]}>
+              Civic Pulse
+            </Text>
+            <Text style={[styles.appSubtitle, { color: theme.textMuted }]}>
+              Lapor. Peduli. Bersama.
+            </Text>
+          </View>
         </View>
 
         <View style={styles.headerActions}>
+          <Pressable
+            testID="open-local-notifications"
+            onPress={handleOpenNotifications}
+            style={({ pressed }) => [
+              styles.themeToggleButton,
+              {
+                backgroundColor: theme.surfaceMuted,
+                borderColor: theme.border,
+              },
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Buka peringatan lokal"
+          >
+            <Ionicons
+              name="notifications-outline"
+              size={18}
+              color={theme.text}
+            />
+          </Pressable>
+
           <Pressable
             testID="theme-toggle-button"
             onPress={handleToggleTheme}
@@ -1089,7 +1156,7 @@ function CivicPulseScreen() {
       />
       <Pressable
         testID="floating-report-button"
-        onPress={handleOpenReportModal}
+        onPress={() => handleOpenReportModal()}
         style={({ pressed }) => [
           styles.floatingReportButton,
           { backgroundColor: theme.accent },
@@ -1105,6 +1172,7 @@ function CivicPulseScreen() {
       <ReportCreationModal
         visible={isReportModalVisible}
         theme={theme}
+        initialCategory={reportCategory}
         refreshCurrentLocation={refreshCurrentLocation}
         onClose={handleCloseReportModal}
         onSave={handleSaveReport}
@@ -1114,6 +1182,12 @@ function CivicPulseScreen() {
         theme={theme}
         onClose={handleCloseVaultModal}
         onPhotoDeleted={handlePhotoDeleted}
+      />
+      <LocalNotificationModal
+        visible={isNotificationsModalVisible}
+        notifications={localNotifications}
+        theme={theme}
+        onClose={handleCloseNotifications}
       />
       <ReportDetailModal
         report={detailReport}
@@ -1127,7 +1201,7 @@ function CivicPulseScreen() {
         visible={isMapModalVisible}
         onClose={handleCloseMapModal}
         userCoords={userCoords}
-        reports={filteredReports}
+        reports={mapReports}
         zones={disasterZones}
         selectedReportId={selectedReportId}
         trackingConfig={trackingConfig}
@@ -1136,6 +1210,8 @@ function CivicPulseScreen() {
         onViewportChange={handleMapViewportChange}
         isSimulated={isSimulated}
         onSelectReport={selectReport}
+        categoryFilter={mapCategoryFilter}
+        onCategoryFilterChange={setMapCategoryFilter}
         theme={theme}
       />
     </SafeAreaView>
@@ -1265,6 +1341,19 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   headerTextGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  headerLogo: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+  },
+  headerTitleGroup: {
     flex: 1,
   },
   headerActions: {

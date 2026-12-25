@@ -9,12 +9,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { ThemeColors } from '../theme/colors';
 import {
-  ReportCategory,
   ReportSeverity,
   ReportStatus,
   ReportWithDistance,
 } from '../types/civic';
 import { formatDistance } from '../utils/spatial';
+import { getReportCategoryLabel } from '../data/reportCategories';
 
 interface ReportCardProps {
   report: ReportWithDistance;
@@ -23,15 +23,6 @@ interface ReportCardProps {
   onUpvote: (reportId: string) => void;
   theme: ThemeColors;
 }
-
-const CATEGORY_LABELS: Record<ReportCategory, string> = {
-  road_damage: 'Jalan Rusak',
-  flooding: 'Banjir',
-  broken_bridge: 'Jembatan',
-  fallen_tree: 'Pohon Tumbang',
-  streetlight_out: 'Lampu PJU',
-  drainage_clog: 'Drainase',
-};
 
 const SEVERITY_LABELS: Record<ReportSeverity, string> = {
   low: 'Rendah',
@@ -164,7 +155,7 @@ export const ReportCard = React.memo(function ReportCard({
                 <Text
                   style={[styles.categoryText, { color: theme.textSecondary }]}
                 >
-                  {CATEGORY_LABELS[report.category]}
+                  {getReportCategoryLabel(report.category)}
                 </Text>
               </View>
               <View

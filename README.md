@@ -14,10 +14,11 @@ Proyek ini mengikuti prinsip **Separation of Concerns** dan **Unidirectional Dat
 src/
 ├── types/
 │   └── civic.ts                # Kontrak tipe TypeScript domain spasial & laporan
+├── data/
+│   ├── mockCivicData.ts        # Data awal laporan warga, zona rawan bencana, & generator simulasi lokal
+│   └── reportCategories.ts     # Kategori bersama untuk form, filter, ikon, dan label
 ├── utils/
 │   └── spatial.ts              # Formulasi Haversine, evaluasi geofence, profil distanceInterval adaptif
-├── data/
-│   └── mockCivicData.ts        # Data awal laporan warga, zona rawan bencana, & generator simulasi lokal
 ├── store/
 │   └── useCivicStore.ts        # Zustand UDF Store (laporan/tema persisten, Precision Selectors)
 ├── hooks/
@@ -37,6 +38,8 @@ src/
     ├── ProfileTab.tsx         # Identitas SecureStore, pilihan tema persisten, dan privasi
     ├── DocumentVaultModal.tsx  # Daftar, pratinjau, dan penghapusan foto lokal
     ├── GeofenceBanner.tsx      # Banner status peringatan dini zona rawan bencana
+    ├── HomeOverview.tsx        # Beranda: banner laporan, kategori, peta, dan laporan terkini
+    ├── LocalNotificationModal.tsx # Riwayat laporan tersimpan dan transisi geofence lokal
     ├── CategoryFilterBar.tsx   # Filter kategori & pencarian reaktif (RxJS debounceTime + distinctUntilChanged + switchMap)
     ├── LoadingSkeleton.tsx     # Placeholder shimmer Reanimated dengan cleanup
     └── ReportCard.tsx          # Kartu laporan warga teroptimasi React.memo + jarak Haversine
@@ -44,7 +47,10 @@ src/
 
 ### Redesain antarmuka (bertahap)
 - Tab bawah state-based menyediakan Beranda, Laporan, Dokumen, dan Profil; tombol **+ Lapor** tetap membuka alur kamera yang sudah ada.
-- Beranda memuat pratinjau peta, status GPS, kontrol Lacak/Simulasi/Reset, dan peringatan geofence. Peta layar penuh tetap memulihkan posisi dan zoom selama sesi.
+- Beranda menampilkan logo Civic Pulse, tagline “Lapor. Peduli. Bersama.”, sapaan, banner laporan, delapan pintasan kategori, dan informasi jujur bahwa laporan tersimpan di perangkat. Kategori membuka alur kamera dengan pilihan kategori terisi; “Lihat Semua” membuka tab Laporan.
+- Pratinjau peta Beranda disertai laporan terbaru beserta jarak. Peta layar penuh memiliki filter kategori, memulihkan posisi dan zoom selama sesi, serta tetap menampilkan kontrol GPS, status GPS, simulasi/reset, dan banner geofence.
+- Ikon lonceng membuka riwayat lokal untuk laporan yang tersimpan dan transisi masuk/keluar geofence. Riwayat disimpan di Zustand/AsyncStorage dengan batas 50 item; fitur ini bukan notifikasi push.
+- Kategori Beranda: Jalan Berlubang, Pohon Tumbang, Banjir, Tanah Longsor, Lampu Jalan Mati, Sampah Menumpuk, Kerusakan Fasilitas Umum, dan Lainnya. Kategori lama (jembatan dan drainase) dipertahankan agar laporan tersimpan dan data contoh tetap terbaca. Warna serta marker peta mengikuti kategori.
 - Laporan menampilkan kartu dengan thumbnail foto Vault atau placeholder, kategori, status, urgensi, jarak, waktu, dan upvote; pencarian RxJS, filter kategori, dan status koneksi berada pada layar ini.
 - Detail laporan menampilkan foto dan seluruh metadata. Hanya laporan buatan pengguna yang dapat diedit (kategori, deskripsi, status) atau dihapus setelah konfirmasi; perubahan dipersistenkan di Zustand, dan foto Vault ikut dibersihkan. Data contoh dan komunitas hanya-baca.
 - Profil mengelola nama/nomor HP melalui SecureStore serta pilihan tema Terang/Gelap/Otomatis yang dipersistenkan. Ringkasan privasi menegaskan foto Vault tidak dienkripsi dan laporan contoh bersifat lokal.
@@ -127,7 +133,7 @@ npm test
 
 ## Status Validasi & Distribusi — Pertemuan 14
 
-- Jest: **81/81 unit dan integration test lulus** (`npm.cmd test -- --runInBand`).
+- Jest: **86/86 unit dan integration test lulus** (`npm.cmd test -- --runInBand`).
 - TypeScript: `npx.cmd tsc --noEmit` berhasil; lint: `npx.cmd expo lint` berhasil.
 - Expo compatibility: `npx expo install --check` melaporkan seluruh dependency up to date; Expo Doctor lulus **20/20 checks**.
 - Pemindaian penanda API key pada file terlacak tidak menemukan kecocokan. Nilai environment key tidak disimpan di repository.

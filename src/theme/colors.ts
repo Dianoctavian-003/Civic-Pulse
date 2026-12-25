@@ -108,6 +108,10 @@ export const LIGHT_THEME: ThemeColors = {
     fallen_tree: '#15803D',
     streetlight_out: '#B45309',
     drainage_clog: '#0F766E',
+    landslide: '#92400E',
+    waste_accumulation: '#475569',
+    facility_damage: '#7C3AED',
+    other: '#4F46E5',
   },
   severityColors: {
     low: '#0284C7',
@@ -179,6 +183,10 @@ export const DARK_THEME: ThemeColors = {
     fallen_tree: '#4ADE80',
     streetlight_out: '#FBBF24',
     drainage_clog: '#2DD4BF',
+    landslide: '#FDBA74',
+    waste_accumulation: '#CBD5E1',
+    facility_damage: '#C4B5FD',
+    other: '#A5B4FC',
   },
   severityColors: {
     low: '#38BDF8',

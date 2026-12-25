@@ -72,6 +72,7 @@ interface MapReportPayload {
   category: ReportCategory;
   categoryLabel: string;
   categoryCode: string;
+  categoryColor: string;
   severity: ReportWithDistance['severity'];
   status: ReportWithDistance['status'];
   coordinate: Coordinates;
@@ -99,7 +100,6 @@ interface MapPayload {
     userMarkerHalo: string;
     userMarkerCore: string;
     resolvedMarkerBg: string;
-    severityColors: ThemeColors['severityColors'];
   };
 }
 
@@ -180,6 +180,10 @@ const CATEGORY_LABELS: Record<ReportCategory, string> = {
   fallen_tree: 'Pohon tumbang',
   streetlight_out: 'Lampu jalan',
   drainage_clog: 'Drainase tersumbat',
+  landslide: 'Tanah longsor',
+  waste_accumulation: 'Sampah menumpuk',
+  facility_damage: 'Kerusakan fasilitas umum',
+  other: 'Lainnya',
 };
 
 const CATEGORY_CODES: Record<ReportCategory, string> = {
@@ -189,6 +193,10 @@ const CATEGORY_CODES: Record<ReportCategory, string> = {
   fallen_tree: 'P',
   streetlight_out: 'L',
   drainage_clog: 'D',
+  landslide: 'TL',
+  waste_accumulation: 'S',
+  facility_damage: 'F',
+  other: 'O',
 };
 
 export const CivicMapSection = React.memo(function CivicMapSection({
@@ -293,6 +301,7 @@ export const CivicMapSection = React.memo(function CivicMapSection({
         category: report.category,
         categoryLabel: CATEGORY_LABELS[report.category],
         categoryCode: CATEGORY_CODES[report.category],
+        categoryColor: theme.categoryColors[report.category],
         severity: report.severity,
         status: report.status,
         coordinate: report.coordinate,
@@ -312,7 +321,6 @@ export const CivicMapSection = React.memo(function CivicMapSection({
         userMarkerHalo: theme.userMarkerHalo,
         userMarkerCore: theme.userMarkerCore,
         resolvedMarkerBg: theme.activeGreen,
-        severityColors: theme.severityColors,
       },
     };
     return JSON.stringify(payload);
@@ -324,7 +332,7 @@ export const CivicMapSection = React.memo(function CivicMapSection({
     theme.selectedMarkerBg,
     theme.selectedMarkerRing,
     theme.activeGreen,
-    theme.severityColors,
+    theme.categoryColors,
     theme.userMarkerCore,
     theme.userMarkerHalo,
     theme.zoneColors,

@@ -245,6 +245,7 @@ const resetStore = () => {
     activeCategoryFilter: 'all',
     isSimulated: false,
     themePreference: 'system',
+    localNotifications: [],
     hasHydrated: true,
   });
 };
@@ -277,7 +278,24 @@ describe('Civic Pulse Integration Tests', () => {
     await render(<App />);
 
     expect(screen.getByText('Civic Pulse')).toBeTruthy();
+    expect(screen.getByText('Lapor. Peduli. Bersama.')).toBeTruthy();
     expect(screen.getByTestId('home-dashboard')).toBeTruthy();
+    expect(screen.getByTestId('home-overview')).toBeTruthy();
+    expect(screen.getByTestId('local-storage-info')).toHaveTextContent(
+      /Laporan tersimpan di perangkat ini/
+    );
+    [
+      'road_damage',
+      'fallen_tree',
+      'flooding',
+      'landslide',
+      'streetlight_out',
+      'waste_accumulation',
+      'facility_damage',
+      'other',
+    ].forEach((category) => {
+      expect(screen.getByTestId(`home-category-${category}`)).toBeTruthy();
+    });
     expect(screen.getByTestId('gps-status-card')).toBeTruthy();
     expect(screen.queryByTestId('reports-list')).toBeNull();
     expect(
@@ -311,6 +329,11 @@ describe('Civic Pulse Integration Tests', () => {
       '© OpenStreetMap contributors'
     );
     expect(screen.getByTestId('geofence-banner')).toBeTruthy();
+    expect(screen.getByTestId('map-category-landslide')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('map-category-landslide'));
+    expect(
+      screen.getByTestId('map-category-landslide').props.accessibilityState
+    ).toEqual({ selected: true });
 
     await fireEvent.press(screen.getByTestId('close-fullscreen-map-button'));
     await openReportsTab();
@@ -327,6 +350,91 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.getByTestId('report-time-rep-001')).toBeTruthy();
     expect(screen.getByTestId('report-distance-rep-001')).toHaveTextContent(
       'Jarak belum tersedia'
+    );
+  });
+
+  it('opens local notifications and navigates to reports from the home overview', async () => {
+    useCivicStore.getState().addLocalNotification({
+      kind: 'report_saved',
+      title: 'Laporan tersimpan',
+      message: 'Laporan tersimpan di perangkat ini.',
+    });
+    await render(<App />);
+
+    await fireEvent.press(screen.getByTestId('open-local-notifications'));
+    expect(screen.getByTestId('local-notifications-modal')).toBeTruthy();
+    expect(screen.getByText('Laporan tersimpan')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('close-local-notifications'));
+
+    await fireEvent.press(screen.getByTestId('home-view-all-categories'));
+    await waitFor(() => expect(screen.getByTestId('reports-list')).toBeTruthy());
+  });
+
+  it('opens report creation with the selected home category', async () => {
+    await render(<App />);
+
+    await fireEvent.press(screen.getByTestId('home-category-landslide'));
+    await waitFor(() =>
+      expect(screen.getByTestId('report-creation-modal')).toBeTruthy()
+    );
+    expect(screen.getByTestId('report-selected-category')).toHaveTextContent(
+      /Kategori: Tanah Longsor/
+    );
+  });
+
+  it('records geofence entry and exit transitions in local notifications', async () => {
+    await render(<App />);
+
+    await act(async () => {
+      useCivicStore.getState().setUserLocation({
+        coords: { latitude: -7.75, longitude: 110.4 },
+        accuracy: 5,
+        altitude: 100,
+        speed: 0,
+        heading: 0,
+        timestamp: 1700000000000,
+      });
+    });
+    await act(async () => {
+      useCivicStore.getState().setUserLocation({
+        coords: { latitude: -7.8124, longitude: 110.326 },
+        accuracy: 5,
+        altitude: 100,
+        speed: 0,
+        heading: 0,
+        timestamp: 1700000001000,
+      });
+    });
+
+    await waitFor(() =>
+      expect(
+        useCivicStore
+          .getState()
+          .localNotifications.some(
+            (notification) => notification.kind === 'geofence_entered'
+          )
+      ).toBe(true)
+    );
+
+    await act(async () => {
+      useCivicStore.getState().setUserLocation({
+        coords: { latitude: -7.75, longitude: 110.4 },
+        accuracy: 5,
+        altitude: 100,
+        speed: 0,
+        heading: 0,
+        timestamp: 1700000002000,
+      });
+    });
+
+    await waitFor(() =>
+      expect(
+        useCivicStore
+          .getState()
+          .localNotifications.some(
+            (notification) => notification.kind === 'geofence_exited'
+          )
+      ).toBe(true)
     );
   });
 

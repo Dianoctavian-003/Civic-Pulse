@@ -16,6 +16,8 @@ import {
   DisasterZone,
   LocationPermissionState,
   LocationTelemetry,
+  LocalNotification,
+  LocalNotificationKind,
   ReportCategory,
   ReportSeverity,
   ReportStatus,
@@ -29,7 +31,10 @@ interface PersistedCivicState {
   themePreference?: ThemePreference;
   userReports?: unknown;
   communityReports?: unknown;
+  localNotifications?: unknown;
 }
+
+export const LOCAL_NOTIFICATION_LIMIT = 50;
 
 const REPORT_CATEGORIES: readonly ReportCategory[] = [
   'road_damage',
@@ -38,6 +43,15 @@ const REPORT_CATEGORIES: readonly ReportCategory[] = [
   'fallen_tree',
   'streetlight_out',
   'drainage_clog',
+  'landslide',
+  'waste_accumulation',
+  'facility_damage',
+  'other',
+];
+const LOCAL_NOTIFICATION_KINDS: readonly LocalNotificationKind[] = [
+  'report_saved',
+  'geofence_entered',
+  'geofence_exited',
 ];
 const REPORT_SEVERITIES: readonly ReportSeverity[] = [
   'low',
@@ -146,6 +160,30 @@ function parsePersistedCommunityReport(value: unknown): CommunityReport | null {
   };
 }
 
+function parsePersistedLocalNotification(
+  value: unknown
+): LocalNotification | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    !isOneOf(value.kind, LOCAL_NOTIFICATION_KINDS) ||
+    typeof value.title !== 'string' ||
+    typeof value.message !== 'string' ||
+    typeof value.createdAt !== 'string' ||
+    !Number.isFinite(Date.parse(value.createdAt))
+  ) {
+    return null;
+  }
+
+  return {
+    id: value.id,
+    kind: value.kind,
+    title: value.title,
+    message: value.message,
+    createdAt: value.createdAt,
+  };
+}
+
 function isThemePreference(value: unknown): value is ThemePreference {
   return value === 'system' || value === 'light' || value === 'dark';
 }
@@ -184,6 +222,7 @@ export interface CivicState {
   activeCategoryFilter: ReportCategory | 'all';
   isSimulated: boolean;
   themePreference: ThemePreference;
+  localNotifications: LocalNotification[];
   hasHydrated: boolean;
 
   // UDF Actions (Immutable updates only — zero direct state mutation)
@@ -193,6 +232,9 @@ export interface CivicState {
   setLocationError: (error: string | null) => void;
   toggleEmergencyMode: () => void;
   addReport: (report: CivicReport) => void;
+  addLocalNotification: (
+    notification: Pick<LocalNotification, 'kind' | 'title' | 'message'>
+  ) => void;
   mergeCommunityReports: (reports: readonly CommunityReport[]) => void;
   updateUserReportStatus: (
     reportId: string,
@@ -242,6 +284,7 @@ export const useCivicStore = create<CivicState>()(
       activeCategoryFilter: 'all',
       isSimulated: false,
       themePreference: 'system',
+      localNotifications: [],
       hasHydrated: false,
 
       setUserLocation: (telemetry) =>
@@ -278,6 +321,18 @@ export const useCivicStore = create<CivicState>()(
           reports: [report, ...state.reports],
           userReports: [report, ...state.userReports],
           isSimulated: false,
+        })),
+
+      addLocalNotification: (notification) =>
+        set((state) => ({
+          localNotifications: [
+            {
+              ...notification,
+              id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+              createdAt: new Date().toISOString(),
+            },
+            ...state.localNotifications,
+          ].slice(0, LOCAL_NOTIFICATION_LIMIT),
         })),
 
       mergeCommunityReports: (incomingReports) =>
@@ -501,6 +556,10 @@ export const useCivicStore = create<CivicState>()(
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state): PersistedCivicState => ({
         themePreference: state.themePreference,
+        localNotifications: state.localNotifications.slice(
+          0,
+          LOCAL_NOTIFICATION_LIMIT
+        ),
         userReports: state.userReports.map(
           ({
             id,
@@ -579,6 +638,15 @@ export const useCivicStore = create<CivicState>()(
                 upvotes: 0,
               }))
           : [];
+        const localNotifications = Array.isArray(persisted.localNotifications)
+          ? persisted.localNotifications
+              .map(parsePersistedLocalNotification)
+              .filter(
+                (notification): notification is LocalNotification =>
+                  notification !== null
+              )
+              .slice(0, LOCAL_NOTIFICATION_LIMIT)
+          : [];
 
         return {
           ...currentState,
@@ -587,6 +655,7 @@ export const useCivicStore = create<CivicState>()(
             : currentState.themePreference,
           userReports,
           communityReports,
+          localNotifications,
           reports: combineReports(userReports, communityReports),
         };
       },

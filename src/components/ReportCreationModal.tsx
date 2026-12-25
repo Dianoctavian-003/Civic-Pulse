@@ -43,10 +43,12 @@ import {
 } from '../types/civic';
 import { formatWatermark } from '../utils/watermark';
 import { saveWatermarkedPhoto } from '../services/documentVault';
+import { REPORT_CATEGORY_OPTIONS } from '../data/reportCategories';
 
 interface ReportCreationModalProps {
   visible: boolean;
   theme: ThemeColors;
+  initialCategory?: ReportCategory;
   refreshCurrentLocation: () => Promise<Coordinates | null>;
   onClose: () => void;
   onSave: (report: CivicReport) => void;
@@ -58,22 +60,17 @@ interface AccessIssue {
   message: string;
 }
 
-const CATEGORY_OPTIONS: { value: ReportCategory; label: string }[] = [
-  { value: 'road_damage', label: 'Kerusakan jalan' },
-  { value: 'flooding', label: 'Banjir' },
-  { value: 'broken_bridge', label: 'Jembatan rusak' },
-  { value: 'fallen_tree', label: 'Pohon tumbang' },
-  { value: 'streetlight_out', label: 'Penerangan' },
-  { value: 'drainage_clog', label: 'Drainase' },
-];
-
 const CATEGORY_TITLES: Record<ReportCategory, string> = {
-  road_damage: 'Kerusakan Jalan',
+  road_damage: 'Jalan Berlubang',
   flooding: 'Banjir',
-  broken_bridge: 'Jembatan Rusak',
   fallen_tree: 'Pohon Tumbang',
-  streetlight_out: 'Lampu Jalan',
+  streetlight_out: 'Lampu Jalan Mati',
+  broken_bridge: 'Jembatan Rusak',
   drainage_clog: 'Drainase Tersumbat',
+  landslide: 'Tanah Longsor',
+  waste_accumulation: 'Sampah Menumpuk',
+  facility_damage: 'Kerusakan Fasilitas Umum',
+  other: 'Lainnya',
 };
 
 function createReportId(): string {
@@ -101,6 +98,7 @@ function permissionStateIsBlocked(state: LocationPermissionState): boolean {
 export const ReportCreationModal = React.memo(function ReportCreationModal({
   visible,
   theme,
+  initialCategory = 'road_damage',
   refreshCurrentLocation,
   onClose,
   onSave,
@@ -238,6 +236,12 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
       cameraRef.current = null;
     };
   }, [visible]);
+
+  useEffect(() => {
+    if (visible) {
+      setCategory(initialCategory);
+    }
+  }, [initialCategory, visible]);
 
   useEffect(() => {
     if (!visible) {
@@ -498,6 +502,22 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
 
         {screen === 'camera' ? (
           <View style={styles.cameraScreen}>
+            <View
+              testID="report-selected-category"
+              style={[
+                styles.selectedCategory,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+              ]}
+            >
+              <Ionicons
+                name="pricetag-outline"
+                size={16}
+                color={theme.categoryColors[category]}
+              />
+              <Text style={[styles.bodyText, { color: theme.text }]}>
+                Kategori: {CATEGORY_TITLES[category]}
+              </Text>
+            </View>
             {isPreparing ? (
               <View
                 testID="report-camera-loading"
@@ -689,7 +709,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.categoryRow}
             >
-              {CATEGORY_OPTIONS.map((option) => {
+              {REPORT_CATEGORY_OPTIONS.map((option) => {
                 const selected = category === option.value;
                 return (
                   <Pressable
@@ -868,6 +888,16 @@ const styles = StyleSheet.create({
     padding: 16,
     justifyContent: 'center',
     gap: 14,
+  },
+  selectedCategory: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    gap: 8,
   },
   cameraFrame: {
     height: '68%',

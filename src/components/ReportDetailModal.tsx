@@ -22,6 +22,7 @@ import type {
 } from '../types/civic';
 import { formatDistance } from '../utils/spatial';
 import type { UserReportUpdate } from '../store/useCivicStore';
+import { REPORT_CATEGORY_OPTIONS } from '../data/reportCategories';
 
 interface ReportDetailModalProps {
   report: ReportWithDistance | null;
@@ -31,15 +32,6 @@ interface ReportDetailModalProps {
   onSave: (reportId: string, updates: UserReportUpdate) => boolean;
   onRequestDelete: (reportId: string) => void;
 }
-
-const CATEGORY_OPTIONS: { value: ReportCategory; label: string }[] = [
-  { value: 'road_damage', label: 'Jalan Rusak' },
-  { value: 'flooding', label: 'Banjir' },
-  { value: 'broken_bridge', label: 'Jembatan' },
-  { value: 'fallen_tree', label: 'Pohon Tumbang' },
-  { value: 'streetlight_out', label: 'Lampu PJU' },
-  { value: 'drainage_clog', label: 'Drainase' },
-];
 
 const STATUS_OPTIONS: { value: UserReportStatus; label: string }[] = [
   { value: 'pending', label: 'Menunggu' },
@@ -221,7 +213,7 @@ export const ReportDetailModal = React.memo(function ReportDetailModal({
                   Kategori
                 </Text>
                 <View style={styles.optionGrid}>
-                  {CATEGORY_OPTIONS.map((option) => {
+                  {REPORT_CATEGORY_OPTIONS.map((option) => {
                     const selected = category === option.value;
                     return (
                       <Pressable
@@ -403,7 +395,7 @@ export const ReportDetailModal = React.memo(function ReportDetailModal({
               )}
               <View style={styles.badges}>
                 <InfoChip
-                  label={CATEGORY_OPTIONS.find(
+                  label={REPORT_CATEGORY_OPTIONS.find(
                     (option) => option.value === report.category
                   )?.label ?? report.category}
                   color={theme.categoryColors[report.category]}

@@ -179,7 +179,7 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
               ? colors.resolvedMarkerBg
               : selected
                 ? colors.selectedMarkerBg
-                : colors.severityColors[report.severity];
+                : report.categoryColor;
             var html =
               '<div class="civic-marker' +
               (selected ? ' selected' : '') +
@@ -234,12 +234,13 @@ const CIVIC_MAP_HTML_TEMPLATE = String.raw`<!DOCTYPE html>
                 report.coordinate,
                 report.categoryLabel,
                 report.categoryCode,
+                report.categoryColor,
                 report.id === selectedReportId,
                 colors.markerBorder,
                 colors.selectedMarkerRing,
                 colors.selectedMarkerBg,
                 colors.resolvedMarkerBg,
-                colors.severityColors[report.severity]
+                report.categoryColor
               ]);
               var entry = reports.get(report.id);
               if (!entry) {

@@ -12,6 +12,7 @@ import { of, Subject } from 'rxjs';
 import { ThemeColors } from '../theme/colors';
 import { ReportCategory } from '../types/civic';
 import { createSearchPipeline } from '../utils/searchPipeline';
+import { REPORT_CATEGORY_OPTIONS } from '../data/reportCategories';
 
 interface CategoryFilterBarProps {
   activeCategory: ReportCategory | 'all';
@@ -27,12 +28,10 @@ const CATEGORY_OPTIONS: {
   label: string;
 }[] = [
   { key: 'all', label: 'Semua' },
-  { key: 'flooding', label: 'Banjir' },
-  { key: 'road_damage', label: 'Jalan Rusak' },
-  { key: 'broken_bridge', label: 'Jembatan' },
-  { key: 'fallen_tree', label: 'Pohon Tumbang' },
-  { key: 'drainage_clog', label: 'Drainase' },
-  { key: 'streetlight_out', label: 'Lampu PJU' },
+  ...REPORT_CATEGORY_OPTIONS.map(({ value, label }) => ({
+    key: value,
+    label,
+  })),
 ];
 
 export const CategoryFilterBar = React.memo(function CategoryFilterBar({

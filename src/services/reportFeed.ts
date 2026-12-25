@@ -19,6 +19,10 @@ const CATEGORIES: readonly ReportCategory[] = [
   'fallen_tree',
   'streetlight_out',
   'drainage_clog',
+  'landslide',
+  'waste_accumulation',
+  'facility_damage',
+  'other',
 ];
 const SEVERITIES: readonly ReportSeverity[] = [
   'low',

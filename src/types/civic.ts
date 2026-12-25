@@ -33,7 +33,24 @@ export type ReportCategory =
   | 'broken_bridge'
   | 'fallen_tree'
   | 'streetlight_out'
-  | 'drainage_clog';
+  | 'drainage_clog'
+  | 'landslide'
+  | 'waste_accumulation'
+  | 'facility_damage'
+  | 'other';
+
+export type LocalNotificationKind =
+  | 'report_saved'
+  | 'geofence_entered'
+  | 'geofence_exited';
+
+export interface LocalNotification {
+  id: string;
+  kind: LocalNotificationKind;
+  title: string;
+  message: string;
+  createdAt: string;
+}
 
 export type ReportSeverity = 'low' | 'medium' | 'high' | 'critical';
 

@@ -57,6 +57,7 @@ const resetStoreForTest = () => {
     activeCategoryFilter: 'all',
     isSimulated: false,
     themePreference: 'system',
+    localNotifications: [],
     hasHydrated: true,
   });
 };
@@ -189,6 +190,52 @@ describe('useCivicStore', () => {
     expect(selectReports(nextState)).not.toBe(reportsBefore);
     expect(selectReports(nextState)[0]).toEqual(newReport);
     expect(selectIsSimulated(nextState)).toBe(false);
+  });
+
+  it('stores local notifications newest-first and keeps only the latest 50', async () => {
+    for (let index = 0; index < 55; index += 1) {
+      useCivicStore.getState().addLocalNotification({
+        kind: 'report_saved',
+        title: `Laporan ${index}`,
+        message: 'Tersimpan di perangkat ini.',
+      });
+    }
+
+    const notifications = useCivicStore.getState().localNotifications;
+    expect(notifications).toHaveLength(50);
+    expect(notifications[0].title).toBe('Laporan 54');
+    expect(notifications[49].title).toBe('Laporan 5');
+
+    const persistedValue = await AsyncStorage.getItem('civic-pulse-store');
+    expect(
+      JSON.parse(persistedValue!).state.localNotifications
+    ).toHaveLength(50);
+  });
+
+  it('persists reports using the newly supported local categories', async () => {
+    const report = {
+      id: 'user-report-landslide',
+      title: 'Tanah longsor',
+      description: 'Material menutup bahu jalan.',
+      category: 'landslide' as const,
+      severity: 'high' as const,
+      status: 'pending' as const,
+      coordinate: { latitude: -7.8, longitude: 110.3 },
+      address: '-7.80000, 110.30000',
+      reportedAt: '2026-12-24T06:00:00.000Z',
+      reporterName: 'Pelapor',
+      upvotes: 0,
+    };
+
+    useCivicStore.getState().addReport(report);
+
+    const persistedValue = await AsyncStorage.getItem('civic-pulse-store');
+    expect(JSON.parse(persistedValue!).state.userReports[0].category).toBe(
+      'landslide'
+    );
+    expect(selectUserReports(useCivicStore.getState())[0].category).toBe(
+      'landslide'
+    );
   });
 
   it('persists user report status changes and keeps user reports on demo reset', async () => {

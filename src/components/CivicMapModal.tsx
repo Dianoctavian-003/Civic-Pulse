@@ -9,6 +9,7 @@ import Animated, {
 import {
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -17,15 +18,26 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CivicMapSection } from './CivicMapSection';
 import type { CivicMapSectionProps } from './CivicMapSection';
+import { REPORT_CATEGORY_OPTIONS } from '../data/reportCategories';
+import type { ReportCategory } from '../types/civic';
+
+const MAP_CATEGORY_OPTIONS = [
+  { value: 'all' as const, label: 'Semua' },
+  ...REPORT_CATEGORY_OPTIONS.map(({ value, label }) => ({ value, label })),
+];
 
 interface CivicMapModalProps extends CivicMapSectionProps {
   visible: boolean;
   onClose: () => void;
+  categoryFilter: ReportCategory | 'all';
+  onCategoryFilterChange: (category: ReportCategory | 'all') => void;
 }
 
 export const CivicMapModal = React.memo(function CivicMapModal({
   visible,
   onClose,
+  categoryFilter,
+  onCategoryFilterChange,
   ...mapProps
 }: CivicMapModalProps) {
   const { width, height } = useWindowDimensions();
@@ -93,6 +105,52 @@ export const CivicMapModal = React.memo(function CivicMapModal({
             </Text>
             <View style={styles.headerSpacer} />
           </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
+            accessibilityLabel="Filter kategori laporan di peta"
+          >
+            {MAP_CATEGORY_OPTIONS.map((item) => {
+              const isSelected = categoryFilter === item.value;
+              return (
+                <Pressable
+                  key={item.value}
+                  testID={`map-category-${item.value}`}
+                  onPress={() => onCategoryFilterChange(item.value)}
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor: isSelected
+                        ? mapProps.theme.accent
+                        : mapProps.theme.surface,
+                      borderColor: isSelected
+                        ? mapProps.theme.accent
+                        : mapProps.theme.border,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filter peta ${item.label}`}
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  <Text
+                    style={[
+                      styles.filterText,
+                      {
+                        color: isSelected
+                          ? mapProps.theme.mode === 'dark'
+                            ? mapProps.theme.background
+                            : mapProps.theme.activeGreenText
+                          : mapProps.theme.textSecondary,
+                      },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
           <CivicMapSection {...mapProps} />
           </SafeAreaView>
         </Animated.View>
@@ -127,6 +185,23 @@ const styles = StyleSheet.create({
   },
   headerSpacer: {
     width: 48,
+  },
+  filterRow: {
+    minHeight: 52,
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  filterChip: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  filterText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   pressed: {
     opacity: 0.72,
