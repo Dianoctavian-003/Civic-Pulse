@@ -5,7 +5,7 @@
     "owner": "dianoctavian",
     "version": "1.0.0",
     "orientation": "default",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/PLACEHOLDER-civic-pulse-icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
@@ -14,10 +14,8 @@
     "android": {
       "package": "com.civicpulse.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#1D4ED8",
+        "foregroundImage": "./assets/PLACEHOLDER-transparent-civic-pulse-foreground.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -25,6 +23,15 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#1D4ED8",
+          "image": "./assets/PLACEHOLDER-civic-pulse-splash.png",
+          "imageWidth": 200,
+          "resizeMode": "contain"
+        }
+      ],
       "expo-status-bar",
       "expo-font",
       [

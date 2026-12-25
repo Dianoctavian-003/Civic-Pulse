@@ -25,7 +25,7 @@ src/
 │   ├── useLocationTracking.ts  # Custom Hook LBS (izin JIT, adaptive watchPositionAsync, subscription cleanup)
 │   └── useCommunityReportFeed.ts # NetInfo, Supabase opsional, retry/backoff, cleanup
 ├── services/
-│   ├── documentVault.ts        # File persisten foto laporan pada documentDirectory/vault
+│   ├── documentVault.ts        # Foto dan PDF/image impor di documentDirectory/vault
 │   ├── reporterIdentity.ts     # Nama dan nomor HP di Expo SecureStore
 │   └── reportFeed.ts           # Fetch/insert/Realtime komunitas tanpa foto/identitas
 └── components/
@@ -36,7 +36,7 @@ src/
     ├── ReportCreationModal.tsx # Kamera JIT, formulir laporan, dan watermark yang diraster ke foto
     ├── ReportDetailModal.tsx  # Detail, edit tervalidasi, dan aksi terbatas pada laporan buatan pengguna
     ├── ProfileTab.tsx         # Identitas SecureStore, tema, aktivitas, notifikasi, dan bantuan
-    ├── DocumentVaultModal.tsx  # Daftar, pratinjau, dan penghapusan foto lokal
+    ├── DocumentVaultTab.tsx    # Vault langsung di tab: impor, preview, dan hapus berkas
     ├── GeofenceBanner.tsx      # Banner status peringatan dini zona rawan bencana
     ├── HomeOverview.tsx        # Beranda: banner laporan, kategori, peta, dan laporan terkini
     ├── LocalNotificationModal.tsx # Riwayat peringatan lokal, status dibaca, dan aksi hapus
@@ -93,9 +93,11 @@ src/
    - Tombol **Reset** hanya memulihkan data contoh/zona dan mengakhiri simulasi; laporan buatan pengguna beserta statusnya tetap tersimpan.
 6. **Document Vault & Identitas**:
    - JPEG berwatermark dipindahkan ke `Paths.document/vault` memakai API `File`/`Directory` Expo SDK 58. Folder app-private ini bertahan setelah aplikasi ditutup, tetapi tidak terenkripsi dan dapat terhapus saat aplikasi dihapus.
-   - Document Vault menyediakan daftar, pratinjau, dan penghapusan foto. Saat startup, metadata laporan direkonsiliasi dengan isi Vault: foto yang hilang membuat referensi foto dikosongkan, tetapi laporan dan markernya tetap tersedia.
+   - Tab Dokumen langsung menampilkan isi Vault, termasuk JPEG laporan dan berkas impor. **Ambil Foto** membuka alur kamera laporan yang sudah ada; **Pilih Berkas** memakai `expo-document-picker` SDK 58 untuk PDF/gambar, menyalin berkas ke folder Vault (tidak menyimpan referensi ke lokasi asli), membatasi ukuran 10 MB, memvalidasi tipe, dan menyanitasi nama agar path traversal tidak digunakan.
+   - Kartu berkas menampilkan nama, ukuran, tanggal, tipe, pratinjau gambar, serta hapus dengan konfirmasi. Saat startup, metadata laporan direkonsiliasi dengan foto Vault: foto yang hilang membuat referensi foto dikosongkan, tetapi laporan dan markernya tetap tersedia.
    - Nama dan nomor HP disimpan menggunakan `expo-secure-store`; Profil memungkinkan identitas disunting atau dihapus. Foto dan berkas besar tidak disimpan di sana. Identitas hanya digunakan secara lokal dan tidak pernah dikirim ke feed komunitas.
    - Izin permanen yang ditolak menampilkan petunjuk dan tombol Pengaturan. Tidak ada izin kamera/mikrofon diminta saat instalasi untuk perekaman video; mikrofon dinonaktifkan.
+   - `app.json` sudah menyiapkan ikon dan splash memakai path `PLACEHOLDER-*` di `assets/`; foreground adaptive icon ditujukan untuk PNG transparan dengan latar biru `#1D4ED8`. Ganti tiga path placeholder dengan file final yang diberikan sebelum menjalankan build.
 7. **Feed komunitas dan mode offline (Pertemuan 11)**:
    - Pencarian memakai RxJS `debounceTime`, `distinctUntilChanged`, dan `switchMap`; pencarian yang sudah usang tidak dapat memperbarui hasil baru, dan subscription dilepas saat komponen ditutup.
    - NetInfo menampilkan status koneksi. Daftar serta marker laporan komunitas yang pernah dimuat tetap tampil dari cache Zustand/AsyncStorage saat offline.

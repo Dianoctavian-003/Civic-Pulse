@@ -20,7 +20,7 @@ import { CategoryFilterBar } from './src/components/CategoryFilterBar';
 import { BottomTabBar, CivicPulseTab } from './src/components/BottomTabBar';
 import { CivicMapModal } from './src/components/CivicMapModal';
 import type { CivicMapViewport } from './src/components/CivicMapSection';
-import { DocumentVaultModal } from './src/components/DocumentVaultModal';
+import { DocumentVaultTab } from './src/components/DocumentVaultTab';
 import { GeofenceBanner } from './src/components/GeofenceBanner';
 import { HomeGpsControls } from './src/components/HomeGpsControls';
 import { HomeOverview } from './src/components/HomeOverview';
@@ -153,7 +153,7 @@ function CivicPulseScreen() {
   const [reportCategory, setReportCategory] =
     useState<CivicReport['category']>('road_damage');
   const [detailReportId, setDetailReportId] = useState<string | null>(null);
-  const [isVaultModalVisible, setIsVaultModalVisible] = useState(false);
+  const [vaultRefreshKey, setVaultRefreshKey] = useState(0);
   const [isNotificationsModalVisible, setIsNotificationsModalVisible] =
     useState(false);
   const [isResetActive, setIsResetActive] = useState(false);
@@ -400,10 +400,6 @@ function CivicPulseScreen() {
     setIsNotificationsModalVisible(true);
   }, []);
 
-  const handleOpenVaultModal = useCallback(() => {
-    setIsVaultModalVisible(true);
-  }, []);
-
   const handleCloseMapModal = useCallback(() => {
     setIsMapModalVisible(false);
   }, []);
@@ -414,10 +410,6 @@ function CivicPulseScreen() {
 
   const handleCloseReportModal = useCallback(() => {
     setIsReportModalVisible(false);
-  }, []);
-
-  const handleCloseVaultModal = useCallback(() => {
-    setIsVaultModalVisible(false);
   }, []);
 
   const handleCloseNotifications = useCallback(() => {
@@ -461,6 +453,7 @@ function CivicPulseScreen() {
       setSearchQuery('');
       setSearchInputValue('');
       selectReport(report.id);
+      setVaultRefreshKey((key) => key + 1);
       setIsReportModalVisible(false);
     },
     [addLocalNotification, addReport, selectReport, setCategoryFilter]
@@ -1054,7 +1047,14 @@ function CivicPulseScreen() {
           initialNumToRender={10}
           showsVerticalScrollIndicator={false}
         />
-      ) : activeTab === 'profile' ? (
+      ) : activeTab === 'documents' ? (
+        <DocumentVaultTab
+          theme={theme}
+          refreshKey={vaultRefreshKey}
+          onTakePhoto={() => handleOpenReportModal('other')}
+          onPhotoDeleted={handlePhotoDeleted}
+        />
+      ) : (
         <ProfileTab
           theme={theme}
           themePreference={themePreference}
@@ -1063,11 +1063,6 @@ function CivicPulseScreen() {
           notificationPreferences={notificationPreferences}
           onThemePreferenceChange={setThemePreference}
           onNotificationPreferenceChange={setLocalNotificationPreference}
-        />
-      ) : (
-        <NavigationTabPlaceholder
-          theme={theme}
-          onOpenVault={handleOpenVaultModal}
         />
       )}
       <BottomTabBar
@@ -1082,12 +1077,6 @@ function CivicPulseScreen() {
         refreshCurrentLocation={refreshCurrentLocation}
         onClose={handleCloseReportModal}
         onSave={handleSaveReport}
-      />
-      <DocumentVaultModal
-        visible={isVaultModalVisible}
-        theme={theme}
-        onClose={handleCloseVaultModal}
-        onPhotoDeleted={handlePhotoDeleted}
       />
       <LocalNotificationModal
         visible={isNotificationsModalVisible}
@@ -1125,65 +1114,6 @@ function CivicPulseScreen() {
     </SafeAreaView>
   );
 }
-
-interface NavigationTabPlaceholderProps {
-  theme: ReturnType<typeof resolveThemeColors>;
-  onOpenVault: () => void;
-}
-
-const NavigationTabPlaceholder = React.memo(
-  function NavigationTabPlaceholder({
-    theme,
-    onOpenVault,
-  }: NavigationTabPlaceholderProps) {
-    return (
-      <View
-        testID="tab-placeholder-documents"
-        style={styles.tabPlaceholder}
-      >
-        <View
-          style={[
-            styles.tabPlaceholderCard,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-        >
-          <Ionicons name="folder-open-outline" size={34} color={theme.accent} />
-          <Text style={[styles.tabPlaceholderTitle, { color: theme.text }]}>
-            Dokumen
-          </Text>
-          <Text
-            style={[
-              styles.tabPlaceholderDescription,
-              { color: theme.textSecondary },
-            ]}
-          >
-            Foto laporan tetap tersimpan di Document Vault pada perangkat ini.
-          </Text>
-          <Pressable
-            testID="open-vault-from-documents-tab"
-            onPress={onOpenVault}
-            style={({ pressed }) => [
-              styles.tabPlaceholderButton,
-              { backgroundColor: theme.accent },
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Buka Document Vault"
-          >
-            <Text
-              style={[
-                styles.tabPlaceholderButtonText,
-                { color: theme.accentSolidText },
-              ]}
-            >
-              Buka Document Vault
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
-);
 
 export default function App() {
   return (
@@ -1393,40 +1323,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 11,
     fontWeight: '600',
-  },
-  tabPlaceholder: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 24,
-  },
-  tabPlaceholderCard: {
-    alignItems: 'center',
-    padding: 24,
-    borderWidth: 1,
-    borderRadius: 20,
-    gap: 12,
-  },
-  tabPlaceholderTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  tabPlaceholderDescription: {
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: 'center',
-  },
-  tabPlaceholderButton: {
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginTop: 4,
-  },
-  tabPlaceholderButtonText: {
-    fontSize: 13,
-    fontWeight: '800',
   },
   errorBanner: {
     flexDirection: 'row',

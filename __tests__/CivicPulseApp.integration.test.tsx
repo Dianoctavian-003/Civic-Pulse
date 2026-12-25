@@ -63,10 +63,23 @@ jest.mock('../src/services/reportFeed', () => ({
 }));
 
 const mockDeleteVaultPhoto = jest.fn().mockResolvedValue(undefined);
+const mockDeleteVaultDocument = jest.fn().mockResolvedValue(undefined);
+const mockImportVaultDocument = jest.fn();
+const mockListVaultDocuments = jest.fn().mockResolvedValue([]);
+const mockGetDocumentAsync = jest.fn();
 
 jest.mock('../src/services/documentVault', () => ({
   listVaultPhotos: jest.fn().mockResolvedValue([]),
+  listVaultDocuments: (...args: unknown[]) => mockListVaultDocuments(...args),
+  importVaultDocument: (...args: unknown[]) =>
+    mockImportVaultDocument(...args),
+  deleteVaultDocument: (...args: unknown[]) =>
+    mockDeleteVaultDocument(...args),
   deleteVaultPhoto: (...args: unknown[]) => mockDeleteVaultPhoto(...args),
+}));
+
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: (...args: unknown[]) => mockGetDocumentAsync(...args),
 }));
 
 jest.mock('expo-secure-store', () => ({
@@ -90,6 +103,7 @@ import React from 'react';
 import * as ReactNative from 'react-native';
 import { StyleSheet } from 'react-native';
 import App from '../App';
+import projectConfig from '../app.json';
 import {
   INITIAL_CIVIC_REPORTS,
   INITIAL_DISASTER_ZONES,
@@ -100,6 +114,7 @@ import {
 } from '../src/store/useCivicStore';
 import { DARK_THEME, LIGHT_THEME } from '../src/theme/colors';
 import type { CivicReport } from '../src/types/civic';
+import type { VaultDocument } from '../src/services/documentVault';
 
 const mockWebViewInjectJavaScript = jest.fn();
 let mockWebViewOnMessage:
@@ -278,6 +293,10 @@ describe('Civic Pulse Integration Tests', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockDeleteVaultPhoto.mockReset().mockResolvedValue(undefined);
+    mockDeleteVaultDocument.mockReset().mockResolvedValue(undefined);
+    mockImportVaultDocument.mockReset();
+    mockListVaultDocuments.mockReset().mockResolvedValue([]);
+    mockGetDocumentAsync.mockReset();
     mockWebViewOnMessage = null;
     resetStore();
     jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
@@ -300,6 +319,24 @@ describe('Civic Pulse Integration Tests', () => {
 
   it('renders Civic Pulse UI, map section, geofence banner, and initial store reports', async () => {
     await render(<App />);
+
+    expect(projectConfig.expo.icon).toBe(
+      './assets/PLACEHOLDER-civic-pulse-icon.png'
+    );
+    expect(projectConfig.expo.android.adaptiveIcon).toEqual({
+      backgroundColor: '#1D4ED8',
+      foregroundImage:
+        './assets/PLACEHOLDER-transparent-civic-pulse-foreground.png',
+    });
+    expect(projectConfig.expo.plugins).toContainEqual([
+      'expo-splash-screen',
+      {
+        backgroundColor: '#1D4ED8',
+        image: './assets/PLACEHOLDER-civic-pulse-splash.png',
+        imageWidth: 200,
+        resizeMode: 'contain',
+      },
+    ]);
 
     expect(screen.getByText('Civic Pulse')).toBeTruthy();
     expect(screen.getByText('Lapor. Peduli. Bersama.')).toBeTruthy();
@@ -538,7 +575,7 @@ describe('Civic Pulse Integration Tests', () => {
     );
   });
 
-  it('navigates tabs and opens report creation from the home banner only', async () => {
+  it('navigates tabs and shows the Document Vault directly in its tab', async () => {
     await render(<App />);
 
     const tabIds = ['home', 'reports', 'documents', 'profile'];
@@ -558,9 +595,14 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.queryByTestId('floating-report-button')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('bottom-tab-documents'));
-    expect(screen.getByTestId('tab-placeholder-documents')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('open-vault-from-documents-tab'));
-    expect(screen.getByTestId('document-vault-modal')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByTestId('document-vault-tab')).toBeTruthy()
+    );
+    expect(screen.queryByTestId('open-vault-from-documents-tab')).toBeNull();
+    expect(screen.getByTestId('vault-empty')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('take-photo-from-vault'));
+    expect(screen.getByTestId('report-creation-modal')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('close-report-modal-button'));
 
     await fireEvent.press(screen.getByTestId('bottom-tab-profile'));
     expect(screen.getByTestId('profile-screen')).toBeTruthy();
@@ -578,6 +620,173 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.getByTestId('report-selected-category')).toHaveTextContent(
       /Kategori: Jalan Berlubang/
     );
+  });
+
+  it('imports picker files into the Vault and previews imported images', async () => {
+    const imageDocument: VaultDocument = {
+      name: 'sidewalk.jpg',
+      uri: 'file:///documents/vault/sidewalk.jpg',
+      size: 2048,
+      type: 'image',
+      modifiedAt: 1700000000000,
+    };
+    const pdfDocument: VaultDocument = {
+      name: 'inspection.pdf',
+      uri: 'file:///documents/vault/inspection.pdf',
+      size: 4096,
+      type: 'pdf',
+      modifiedAt: 1700000000000,
+    };
+    mockGetDocumentAsync.mockResolvedValueOnce({
+      canceled: true,
+      assets: null,
+    });
+    mockImportVaultDocument.mockResolvedValue(imageDocument);
+    await render(<App />);
+    await fireEvent.press(screen.getByTestId('bottom-tab-documents'));
+    await waitFor(() =>
+      expect(screen.getByTestId('vault-empty')).toBeTruthy()
+    );
+
+    await fireEvent.press(screen.getByTestId('pick-vault-file'));
+    expect(mockImportVaultDocument).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('vault-error')).toBeNull();
+
+    mockGetDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        {
+          uri: 'file:///cache/sidewalk.jpg',
+          name: 'sidewalk.jpg',
+          mimeType: 'image/jpeg',
+          size: 2048,
+          lastModified: 1700000000000,
+        },
+      ],
+    });
+    mockListVaultDocuments.mockResolvedValue([imageDocument, pdfDocument]);
+    await fireEvent.press(screen.getByTestId('pick-vault-file'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('vault-document-sidewalk.jpg')).toBeTruthy()
+    );
+    expect(mockGetDocumentAsync).toHaveBeenLastCalledWith({
+      type: ['application/pdf', 'image/*'],
+      multiple: false,
+      copyToCacheDirectory: true,
+    });
+    expect(mockImportVaultDocument).toHaveBeenCalledWith(
+      'file:///cache/sidewalk.jpg',
+      'sidewalk.jpg',
+      'image/jpeg',
+      2048
+    );
+    expect(screen.getByText('PDF')).toBeTruthy();
+    expect(
+      screen.getByTestId('vault-document-inspection.pdf')
+    ).toHaveTextContent(/4 KB/);
+    expect(
+      screen.getByTestId('vault-document-inspection.pdf')
+    ).toHaveTextContent(/2023/);
+
+    await fireEvent.press(
+      screen.getByLabelText('Pratinjau gambar sidewalk.jpg')
+    );
+    expect(screen.getByTestId('vault-image-preview')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('close-vault-image-preview'));
+  });
+
+  it('confirms Vault file deletion and synchronizes a report photo reference', async () => {
+    const imageDocument: VaultDocument = {
+      name: 'report-user-vault-photo.jpg',
+      uri: 'file:///documents/vault/report-user-vault-photo.jpg',
+      size: 2048,
+      type: 'image',
+      modifiedAt: 1700000000000,
+    };
+    mockListVaultDocuments.mockResolvedValue([imageDocument]);
+    mockDeleteVaultDocument.mockResolvedValue(undefined);
+    const report = createUserReport(imageDocument.name, imageDocument.uri);
+    useCivicStore.getState().addReport(report);
+    await render(<App />);
+    await fireEvent.press(screen.getByTestId('bottom-tab-documents'));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId(`vault-document-${imageDocument.name}`)
+      ).toBeTruthy()
+    );
+
+    let confirmDelete: (() => void) | undefined;
+    jest.spyOn(ReactNative.Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      const onPress = buttons?.find((button) => button.text === 'Hapus')?.onPress;
+      confirmDelete = onPress ? () => onPress() : undefined;
+    });
+    await fireEvent.press(
+      screen.getByTestId(`delete-vault-document-${imageDocument.name}`)
+    );
+    expect(mockDeleteVaultDocument).not.toHaveBeenCalled();
+    await act(async () => {
+      confirmDelete?.();
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId(`vault-document-${imageDocument.name}`)
+      ).toBeNull()
+    );
+    expect(mockDeleteVaultDocument).toHaveBeenCalledWith(imageDocument.name);
+    expect(
+      useCivicStore
+        .getState()
+        .userReports.find((item) => item.id === report.id)?.photoUri
+    ).toBeUndefined();
+  });
+
+  it('surfaces picker and Vault deletion failures without crashing or dropping files', async () => {
+    const imageDocument: VaultDocument = {
+      name: 'failure-case.png',
+      uri: 'file:///documents/vault/failure-case.png',
+      size: 1024,
+      type: 'image',
+      modifiedAt: 1700000000000,
+    };
+    mockListVaultDocuments.mockResolvedValue([imageDocument]);
+    mockGetDocumentAsync.mockRejectedValue(new Error('Picker unavailable.'));
+    mockDeleteVaultDocument.mockRejectedValue(new Error('Storage unavailable.'));
+    await render(<App />);
+    await fireEvent.press(screen.getByTestId('bottom-tab-documents'));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId(`vault-document-${imageDocument.name}`)
+      ).toBeTruthy()
+    );
+
+    await fireEvent.press(screen.getByTestId('pick-vault-file'));
+    await waitFor(() =>
+      expect(screen.getByTestId('vault-error')).toHaveTextContent(
+        'Picker unavailable.'
+      )
+    );
+
+    let confirmDelete: (() => void) | undefined;
+    jest.spyOn(ReactNative.Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      const onPress = buttons?.find((button) => button.text === 'Hapus')?.onPress;
+      confirmDelete = onPress ? () => onPress() : undefined;
+    });
+    await fireEvent.press(
+      screen.getByTestId(`delete-vault-document-${imageDocument.name}`)
+    );
+    await act(async () => {
+      confirmDelete?.();
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('vault-error')).toHaveTextContent(
+        /Berkas tidak dapat dihapus\./
+      )
+    );
+    expect(
+      screen.getByTestId(`vault-document-${imageDocument.name}`)
+    ).toBeTruthy();
   });
 
   it('lets profile users manage SecureStore identity and choose a persisted theme', async () => {
