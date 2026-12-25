@@ -42,7 +42,9 @@ src/
 
 ### Redesain antarmuka (bertahap)
 - Tab bawah state-based menyediakan Beranda, Laporan, Dokumen, dan Profil; tombol **+ Lapor** tetap membuka alur kamera yang sudah ada.
-- Pada tahap navigasi, Beranda masih memuat seluruh UI lama. Laporan, Dokumen, dan Profil memakai halaman transisi; fitur laporan, Vault, dan tema tetap dapat diakses melalui Beranda atau aksi Dokumen. Isi tab akan dipindahkan bertahap.
+- Beranda memuat pratinjau peta, status GPS, kontrol Lacak/Simulasi/Reset, dan peringatan geofence. Peta layar penuh tetap memulihkan posisi dan zoom selama sesi.
+- Laporan menampilkan kartu dengan thumbnail foto Vault atau placeholder, kategori, status, urgensi, jarak, waktu, dan upvote; pencarian RxJS, filter kategori, dan status koneksi berada pada layar ini.
+- Dokumen dan Profil sedang menunggu tahap implementasi berikutnya. Semua layar memakai token warna tema terang/gelap yang sudah tersedia.
 
 ### Fitur Utama Pertemuan 9
 1. **Konfigurasi LBS & Peta (Leaflet, WebView, dan OpenStreetMap)**:

@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -15,7 +15,9 @@ import { createSearchPipeline } from '../utils/searchPipeline';
 
 interface CategoryFilterBarProps {
   activeCategory: ReportCategory | 'all';
+  searchValue: string;
   onSelectCategory: (category: ReportCategory | 'all') => void;
+  onSearchTextChange: (query: string) => void;
   onSearchQueryChange: (query: string) => void;
   theme: ThemeColors;
 }
@@ -35,11 +37,12 @@ const CATEGORY_OPTIONS: {
 
 export const CategoryFilterBar = React.memo(function CategoryFilterBar({
   activeCategory,
+  searchValue,
   onSelectCategory,
+  onSearchTextChange,
   onSearchQueryChange,
   theme,
 }: CategoryFilterBarProps) {
-  const [rawSearch, setRawSearch] = useState('');
   const searchSubjectRef = useRef<Subject<string> | null>(null);
 
   if (!searchSubjectRef.current) {
@@ -64,9 +67,9 @@ export const CategoryFilterBar = React.memo(function CategoryFilterBar({
   }, [onSearchQueryChange]);
 
   const handleChangeText = useCallback((text: string) => {
-    setRawSearch(text);
+    onSearchTextChange(text);
     searchSubjectRef.current?.next(text);
-  }, []);
+  }, [onSearchTextChange]);
 
   const handleClearSearch = useCallback(() => {
     handleChangeText('');
@@ -86,7 +89,7 @@ export const CategoryFilterBar = React.memo(function CategoryFilterBar({
         <Ionicons name="search" size={16} color={theme.textMuted} />
         <TextInput
           testID="report-search-input"
-          value={rawSearch}
+          value={searchValue}
           onChangeText={handleChangeText}
           placeholder="Cari laporan atau lokasi..."
           placeholderTextColor={theme.textMuted}
@@ -94,7 +97,7 @@ export const CategoryFilterBar = React.memo(function CategoryFilterBar({
           returnKeyType="search"
           accessibilityLabel="Cari laporan atau lokasi"
         />
-        {rawSearch.length > 0 ? (
+        {searchValue.length > 0 ? (
           <Pressable
             testID="clear-search-button"
             onPress={handleClearSearch}

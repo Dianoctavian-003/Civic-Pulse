@@ -7,6 +7,7 @@ import {
   FlatList,
   ListRenderItem,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -119,6 +120,7 @@ function CivicPulseScreen() {
     refreshCurrentLocation,
   } = useLocationTracking();
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchInputValue, setSearchInputValue] = useState('');
   const [activeTab, setActiveTab] = useState<CivicPulseTab>('home');
   const [isMapModalVisible, setIsMapModalVisible] = useState(false);
   const [mapViewport, setMapViewport] = useState<CivicMapViewport | null>(null);
@@ -290,16 +292,16 @@ function CivicPulseScreen() {
     setSearchQuery(query);
   }, []);
 
+  const handleSearchTextChange = useCallback((query: string) => {
+    setSearchInputValue(query);
+  }, []);
+
   const handleOpenReportModal = useCallback(() => {
     setIsReportModalVisible(true);
   }, []);
 
   const handleSelectTab = useCallback((tab: CivicPulseTab) => {
     setActiveTab(tab);
-  }, []);
-
-  const handleReturnToHome = useCallback(() => {
-    setActiveTab('home');
   }, []);
 
   const handleOpenMapModal = useCallback(() => {
@@ -331,6 +333,7 @@ function CivicPulseScreen() {
       addReport(report);
       setCategoryFilter('all');
       setSearchQuery('');
+      setSearchInputValue('');
       selectReport(report.id);
       setIsReportModalVisible(false);
     },
@@ -448,9 +451,50 @@ function CivicPulseScreen() {
     []
   );
 
-  const listHeader = useMemo(
+  const selectedReportBanner = useMemo(
+    () =>
+      selectedReport ? (
+        <View
+          testID="selected-report-banner"
+          style={[
+            styles.selectedBanner,
+            {
+              backgroundColor: theme.accentSoft,
+              borderColor: theme.accent,
+            },
+          ]}
+        >
+          <Text
+            style={[styles.selectedBannerText, { color: theme.accentText }]}
+            numberOfLines={1}
+          >
+            Terpilih: {selectedReport.title}
+          </Text>
+          <Pressable
+            testID="clear-selection-button"
+            onPress={handleClearSelection}
+            style={({ pressed }) => [
+              styles.clearSelectionButton,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Tutup pilihan laporan"
+            accessibilityState={{ disabled: false }}
+          >
+            <Text
+              style={[styles.clearSelectionText, { color: theme.accentText }]}
+            >
+              Tutup
+            </Text>
+          </Pressable>
+        </View>
+      ) : null,
+    [handleClearSelection, selectedReport, theme]
+  );
+
+  const homeContent = useMemo(
     () => (
-      <View style={styles.listHeaderContainer}>
+      <View testID="home-dashboard" style={styles.homeContent}>
         <View testID="toolbar-row" style={styles.toolbarRow}>
           <Pressable
             testID="tracking-toggle-button"
@@ -590,55 +634,6 @@ function CivicPulseScreen() {
           </Pressable>
         </View>
 
-        <View
-          testID="connectivity-status"
-          accessibilityRole="text"
-          style={[
-            styles.connectivityBanner,
-            {
-              backgroundColor:
-                isOnline === false ? theme.warningBg : theme.safeBg,
-              borderColor:
-                isOnline === false ? theme.warningBorder : theme.safeBorder,
-            },
-          ]}
-        >
-          <Ionicons
-            name={
-              isOnline === false
-                ? 'cloud-offline-outline'
-                : isOnline === true
-                  ? 'cloud-done-outline'
-                  : 'cloud-outline'
-            }
-            size={15}
-            color={
-              isOnline === false ? theme.warningText : theme.safeText
-            }
-          />
-          <Text
-            style={[
-              styles.connectivityText,
-              {
-                color:
-                  isOnline === false ? theme.warningText : theme.safeText,
-              },
-            ]}
-          >
-            {isOnline === false
-              ? 'Offline · laporan lokal tetap tersedia'
-              : isOnline === null
-                ? 'Memeriksa koneksi...'
-                : feedStatus === 'connected'
-                  ? 'Online · feed komunitas tersambung'
-                  : feedStatus === 'retrying'
-                    ? 'Online · mencoba menyambungkan feed komunitas'
-                    : feedStatus === 'local-only'
-                      ? 'Online · hanya data lokal'
-                      : 'Online · menyambungkan feed komunitas'}
-          </Text>
-        </View>
-
         <View style={styles.reportActionsRow}>
           <Pressable
             testID="create-report-button"
@@ -767,6 +762,12 @@ function CivicPulseScreen() {
           >
             Update terakhir: {formatLastUpdated(userLocation?.timestamp)}
           </Text>
+          <Text
+            testID="permission-status-label"
+            style={[styles.gpsMetaText, { color: theme.textMuted }]}
+          >
+            Izin GPS: {permissionState}
+          </Text>
         </View>
 
         {locationError ? (
@@ -805,94 +806,138 @@ function CivicPulseScreen() {
           />
         ) : null}
 
-        <CategoryFilterBar
-          activeCategory={activeCategoryFilter}
-          onSelectCategory={setCategoryFilter}
-          onSearchQueryChange={handleSearchQueryChange}
-          theme={theme}
-        />
+        {selectedReportBanner}
+      </View>
+    ),
+    [
+      disasterZones,
+      filteredReports,
+      geofenceAlerts,
+      handleOpenReportModal,
+      handleOpenMapModal,
+      handleOpenVaultModal,
+      handleReset,
+      handleSimulateNearby,
+      handleToggleTracking,
+      insideZonesCount,
+      isResetActive,
+      isMapModalVisible,
+      isSimulated,
+      isTracking,
+      locationError,
+      resetMessage,
+      selectedReportBanner,
+      theme,
+      trackingConfig,
+      userCoords,
+      userLocation?.timestamp,
+    ]
+  );
 
-        {selectedReport ? (
+  const reportListHeader = useMemo(
+    () => (
+      <View style={styles.reportListHeader}>
+        <View
+          testID="connectivity-status"
+          accessibilityRole="text"
+          accessibilityLabel={
+            isOnline === false
+              ? 'Offline · laporan lokal tetap tersedia'
+              : isOnline === null
+                ? 'Memeriksa koneksi...'
+                : feedStatus === 'connected'
+                  ? 'Online · feed komunitas tersambung'
+                  : feedStatus === 'retrying'
+                    ? 'Online · mencoba menyambungkan feed komunitas'
+                    : feedStatus === 'local-only'
+                      ? 'Online · hanya data lokal'
+                      : 'Online · menyambungkan feed komunitas'
+          }
+          style={styles.connectivityRow}
+        >
           <View
-            testID="selected-report-banner"
             style={[
-              styles.selectedBanner,
+              styles.connectivityChip,
               {
-                backgroundColor: theme.accentSoft,
-                borderColor: theme.accent,
+                backgroundColor:
+                  isOnline === false ? theme.warningBg : theme.safeBg,
+                borderColor:
+                  isOnline === false ? theme.warningBorder : theme.safeBorder,
               },
             ]}
           >
+            <Ionicons
+              name={
+                isOnline === false
+                  ? 'cloud-offline-outline'
+                  : isOnline === true
+                    ? 'cloud-done-outline'
+                    : 'cloud-outline'
+              }
+              size={14}
+              color={
+                isOnline === false ? theme.warningText : theme.safeText
+              }
+            />
             <Text
-              style={[styles.selectedBannerText, { color: theme.accentText }]}
-              numberOfLines={1}
-            >
-              Terpilih: {selectedReport.title}
-            </Text>
-            <Pressable
-              testID="clear-selection-button"
-              onPress={handleClearSelection}
-              style={({ pressed }) => [
-                styles.clearSelectionButton,
-                pressed && styles.pressed,
+              style={[
+                styles.connectivityChipText,
+                {
+                  color:
+                    isOnline === false ? theme.warningText : theme.safeText,
+                },
               ]}
-              accessibilityRole="button"
-              accessibilityLabel="Tutup pilihan laporan"
-              accessibilityState={{ disabled: false }}
             >
-              <Text
-                style={[styles.clearSelectionText, { color: theme.accentText }]}
-              >
-                Tutup
-              </Text>
-            </Pressable>
+              {isOnline === false
+                ? 'Offline'
+                : isOnline === true
+                  ? 'Online'
+                  : 'Memeriksa'}
+            </Text>
           </View>
-        ) : null}
-
+          <Text
+            style={[styles.connectivityText, { color: theme.textSecondary }]}
+          >
+            {isOnline === false
+              ? 'Laporan lokal tetap tersedia'
+              : isOnline === null
+                ? 'Memeriksa koneksi...'
+                : feedStatus === 'connected'
+                  ? 'Feed komunitas tersambung'
+                  : feedStatus === 'retrying'
+                    ? 'Mencoba menyambungkan feed komunitas'
+                    : feedStatus === 'local-only'
+                      ? 'Menggunakan data lokal'
+                      : 'Menyambungkan feed komunitas'}
+          </Text>
+        </View>
+        <CategoryFilterBar
+          activeCategory={activeCategoryFilter}
+          searchValue={searchInputValue}
+          onSelectCategory={setCategoryFilter}
+          onSearchTextChange={handleSearchTextChange}
+          onSearchQueryChange={handleSearchQueryChange}
+          theme={theme}
+        />
+        {selectedReportBanner}
         <View style={styles.sectionTitleRow}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             Laporan Infrastruktur ({filteredReports.length})
-          </Text>
-          <Text
-            testID="permission-status-label"
-            style={[styles.permissionBadge, { color: theme.textMuted }]}
-          >
-            Izin: {permissionState}
           </Text>
         </View>
       </View>
     ),
     [
       activeCategoryFilter,
-      disasterZones,
       feedStatus,
-      filteredReports,
-      geofenceAlerts,
-      handleClearSelection,
-      handleOpenReportModal,
-      handleOpenMapModal,
-      handleOpenVaultModal,
-      handleReset,
+      filteredReports.length,
       handleSearchQueryChange,
-      handleSimulateNearby,
-      handleToggleTracking,
-      insideZonesCount,
+      handleSearchTextChange,
       isOnline,
-      isResetActive,
-      isMapModalVisible,
-      isSimulated,
-      isTracking,
-      locationError,
-      permissionState,
-      resetMessage,
-      selectReport,
-      selectedReport,
-      selectedReportId,
+      searchInputValue,
+      selectedReportBanner,
       setCategoryFilter,
       theme,
-      trackingConfig,
-      userCoords,
-      userLocation?.timestamp,
     ]
   );
 
@@ -994,12 +1039,21 @@ function CivicPulseScreen() {
       </View>
 
       {activeTab === 'home' ? (
+        <ScrollView
+          testID="home-screen"
+          style={styles.contentPanel}
+          contentContainerStyle={styles.homeScrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {homeContent}
+        </ScrollView>
+      ) : activeTab === 'reports' ? (
         <FlatList
           testID="reports-list"
           data={filteredReports}
           renderItem={renderReportItem}
           keyExtractor={keyExtractor}
-          ListHeaderComponent={listHeader}
+          ListHeaderComponent={reportListHeader}
           ListEmptyComponent={
             <View testID="empty-reports-state" style={styles.emptyState}>
               <Ionicons
@@ -1024,7 +1078,6 @@ function CivicPulseScreen() {
           activeTab={activeTab}
           theme={theme}
           onOpenVault={handleOpenVaultModal}
-          onReturnToHome={handleReturnToHome}
         />
       )}
       <BottomTabBar
@@ -1086,10 +1139,9 @@ function CivicPulseScreen() {
 }
 
 interface NavigationTabPlaceholderProps {
-  activeTab: Exclude<CivicPulseTab, 'home'>;
+  activeTab: Exclude<CivicPulseTab, 'home' | 'reports'>;
   theme: ReturnType<typeof resolveThemeColors>;
   onOpenVault: () => void;
-  onReturnToHome: () => void;
 }
 
 const NavigationTabPlaceholder = React.memo(
@@ -1097,15 +1149,8 @@ const NavigationTabPlaceholder = React.memo(
     activeTab,
     theme,
     onOpenVault,
-    onReturnToHome,
   }: NavigationTabPlaceholderProps) {
     const content = {
-      reports: {
-        icon: 'alert-circle-outline' as const,
-        title: 'Laporan',
-        description:
-          'Daftar laporan lengkap masih tersedia di Beranda. Tampilan kartu khusus disiapkan pada tahap berikutnya.',
-      },
       documents: {
         icon: 'folder-open-outline' as const,
         title: 'Dokumen',
@@ -1157,22 +1202,6 @@ const NavigationTabPlaceholder = React.memo(
             >
               <Text style={styles.tabPlaceholderButtonText}>
                 Buka Document Vault
-              </Text>
-            </Pressable>
-          ) : activeTab === 'reports' ? (
-            <Pressable
-              testID="open-reports-from-home-tab"
-              onPress={onReturnToHome}
-              style={({ pressed }) => [
-                styles.tabPlaceholderButton,
-                { backgroundColor: theme.accent },
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Lihat daftar laporan di Beranda"
-            >
-              <Text style={styles.tabPlaceholderButtonText}>
-                Lihat laporan di Beranda
               </Text>
             </Pressable>
           ) : null}
@@ -1238,6 +1267,9 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
+  contentPanel: {
+    flex: 1,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1291,7 +1323,17 @@ const styles = StyleSheet.create({
     maxWidth: 900,
     alignSelf: 'center',
   },
-  listHeaderContainer: {
+  homeScrollContent: {
+    flexGrow: 1,
+    paddingBottom: 96,
+    width: '100%',
+    maxWidth: 900,
+    alignSelf: 'center',
+  },
+  homeContent: {
+    paddingTop: 10,
+  },
+  reportListHeader: {
     paddingTop: 10,
   },
   toolbarRow: {
@@ -1339,21 +1381,30 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  connectivityBanner: {
+  connectivityRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginHorizontal: 16,
     marginTop: 8,
+    gap: 10,
+  },
+  connectivityChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 32,
     paddingHorizontal: 10,
-    minHeight: 36,
     borderWidth: 1,
-    borderRadius: 9,
-    gap: 7,
+    borderRadius: 999,
+    gap: 6,
+  },
+  connectivityChipText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
   connectivityText: {
     flex: 1,
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   floatingReportButton: {
     position: 'absolute',
@@ -1526,10 +1577,6 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14,
     fontWeight: '700',
-  },
-  permissionBadge: {
-    fontSize: 11,
-    fontWeight: '600',
   },
   emptyState: {
     alignItems: 'center',

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeInDown,
   useAnimatedStyle,
@@ -50,6 +50,19 @@ const STATUS_LABELS: Record<ReportStatus, string> = {
   resolved: 'Teratasi',
 };
 
+function formatReportTime(timestamp: string): string {
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) {
+    return 'Waktu tidak tersedia';
+  }
+  return date.toLocaleString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export const ReportCard = React.memo(function ReportCard({
   report,
   isSelected,
@@ -92,6 +105,7 @@ export const ReportCard = React.memo(function ReportCard({
   const handlePressOut = useCallback(() => {
     pressScale.value = withTiming(1, { duration: 120 });
   }, [pressScale]);
+  const reportTime = formatReportTime(report.reportedAt);
 
   const statusAppearance =
     report.status === 'resolved'
@@ -140,71 +154,47 @@ export const ReportCard = React.memo(function ReportCard({
         accessibilityLabel={`Pilih laporan ${report.title}`}
         accessibilityState={{ selected: isSelected }}
       >
-        <View style={styles.headerRow}>
-          <View style={styles.badgesRow}>
-            <View
-              style={[
-                styles.categoryBadge,
-                {
-                  backgroundColor: theme.surfaceMuted,
-                  borderColor: categoryColor,
-                },
-              ]}
-            >
-              <Text
-                style={[styles.categoryText, { color: theme.textSecondary }]}
+        <View style={styles.cardContent}>
+          <ReportThumbnail
+            reportId={report.id}
+            photoUri={report.photoUri}
+            theme={theme}
+          />
+          <View style={styles.mainContent}>
+            <View style={styles.badgesRow}>
+              <View
+                style={[
+                  styles.categoryBadge,
+                  {
+                    backgroundColor: theme.surfaceMuted,
+                    borderColor: categoryColor,
+                  },
+                ]}
               >
-                {CATEGORY_LABELS[report.category]}
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.severityBadge,
-                { backgroundColor: severityStyle.bg },
-              ]}
-            >
-              <Text
-                style={[styles.severityText, { color: severityStyle.text }]}
+                <Text
+                  style={[styles.categoryText, { color: theme.textSecondary }]}
+                >
+                  {CATEGORY_LABELS[report.category]}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.severityBadge,
+                  { backgroundColor: severityStyle.bg },
+                ]}
               >
-                {SEVERITY_LABELS[report.severity]}
-              </Text>
-            </View>
-          </View>
-
-          <Text
-            testID={`report-distance-${report.id}`}
-            style={[styles.distance, { color: theme.accent }]}
-          >
-            {formatDistance(report.distanceMeters)}
-          </Text>
-        </View>
-
-        <Text style={[styles.title, { color: theme.text }]}>{report.title}</Text>
-        <Text
-          style={[styles.description, { color: theme.textSecondary }]}
-          numberOfLines={2}
-        >
-          {report.description}
-        </Text>
-
-        <View style={styles.footerRow}>
-          <View style={styles.metaColumn}>
-            <Text
-              style={[styles.address, { color: theme.textSecondary }]}
-              numberOfLines={1}
-            >
-              {report.address}
-            </Text>
-            <View style={styles.reporterStatusRow}>
-              <Text style={[styles.reporter, { color: theme.textMuted }]}>
-                {report.reporterName}
-              </Text>
+                <Text
+                  style={[styles.severityText, { color: severityStyle.text }]}
+                >
+                  {SEVERITY_LABELS[report.severity]}
+                </Text>
+              </View>
               {isUserReport ? (
                 <Pressable
                   testID={`report-status-action-${report.id}`}
                   onPress={handleChangeStatus}
                   style={({ pressed }) => [
-                    styles.statusAction,
+                    styles.statusBadge,
                     {
                       backgroundColor: statusAppearance.backgroundColor,
                       borderColor: statusAppearance.borderColor,
@@ -215,13 +205,6 @@ export const ReportCard = React.memo(function ReportCard({
                   accessibilityLabel={`Ubah status laporan ${report.title}, saat ini ${STATUS_LABELS[report.status]}`}
                   accessibilityHint="Membuka pilihan status laporan."
                 >
-                  {report.status === 'resolved' ? (
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={13}
-                      color={statusAppearance.color}
-                    />
-                  ) : null}
                   <Text
                     style={[
                       styles.statusText,
@@ -253,8 +236,50 @@ export const ReportCard = React.memo(function ReportCard({
                 </View>
               )}
             </View>
+            <Text style={[styles.title, { color: theme.text }]}>
+              {report.title}
+            </Text>
+            <Text
+              style={[styles.description, { color: theme.textSecondary }]}
+              numberOfLines={2}
+            >
+              {report.description}
+            </Text>
           </View>
+        </View>
 
+        <View style={styles.footerRow}>
+          <View style={styles.metaColumn}>
+            <View style={styles.metaRow}>
+              <Text
+                testID={`report-distance-${report.id}`}
+                style={[styles.distance, { color: theme.accent }]}
+              >
+                {formatDistance(report.distanceMeters)}
+              </Text>
+              <Text style={[styles.metaSeparator, { color: theme.textMuted }]}>
+                ·
+              </Text>
+              <Text
+                testID={`report-time-${report.id}`}
+                style={[styles.reporter, { color: theme.textMuted }]}
+              >
+                {reportTime}
+              </Text>
+            </View>
+            <Text
+              style={[styles.address, { color: theme.textSecondary }]}
+              numberOfLines={1}
+            >
+              {report.address}
+            </Text>
+            <Text
+              style={[styles.reporter, { color: theme.textMuted }]}
+              numberOfLines={1}
+            >
+              {report.reporterName}
+            </Text>
+          </View>
           <Pressable
             testID={`upvote-button-${report.id}`}
             onPress={handleUpvote}
@@ -307,6 +332,50 @@ export const ReportCard = React.memo(function ReportCard({
   );
 });
 
+interface ReportThumbnailProps {
+  reportId: string;
+  photoUri: string | undefined;
+  theme: ThemeColors;
+}
+
+const ReportThumbnail = React.memo(function ReportThumbnail({
+  reportId,
+  photoUri,
+  theme,
+}: ReportThumbnailProps) {
+  const [hasLoadError, setHasLoadError] = useState(false);
+
+  useEffect(() => {
+    setHasLoadError(false);
+  }, [photoUri]);
+
+  if (photoUri && !hasLoadError) {
+    return (
+      <Image
+        testID={`report-thumbnail-${reportId}`}
+        source={{ uri: photoUri }}
+        onError={() => setHasLoadError(true)}
+        style={styles.thumbnail}
+        accessibilityLabel={`Foto laporan ${reportId}`}
+      />
+    );
+  }
+
+  return (
+    <View
+      testID={`report-thumbnail-placeholder-${reportId}`}
+      style={[
+        styles.thumbnail,
+        styles.thumbnailPlaceholder,
+        { backgroundColor: theme.surfaceMuted },
+      ]}
+      accessibilityLabel="Foto laporan tidak tersedia"
+    >
+      <Ionicons name="image-outline" size={24} color={theme.textMuted} />
+    </View>
+  );
+});
+
 const styles = StyleSheet.create({
   card: {
     borderRadius: 14,
@@ -316,14 +385,29 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 6,
   },
-  headerRow: {
+  cardContent: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  thumbnail: {
+    width: 76,
+    height: 76,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  thumbnailPlaceholder: {
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+  },
+  mainContent: {
+    flex: 1,
+    minWidth: 0,
+    gap: 5,
   },
   badgesRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
   },
@@ -350,6 +434,14 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  metaSeparator: {
+    fontSize: 12,
+  },
   title: {
     fontSize: 15,
     fontWeight: '700',
@@ -369,11 +461,6 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  reporterStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
   address: {
     fontSize: 11,
     fontWeight: '600',
@@ -381,18 +468,11 @@ const styles = StyleSheet.create({
   reporter: {
     fontSize: 11,
   },
-  statusAction: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    gap: 4,
-  },
   statusBadge: {
     alignSelf: 'flex-start',
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: 8,

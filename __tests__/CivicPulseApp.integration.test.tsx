@@ -212,6 +212,11 @@ async function openFullscreenMap(): Promise<void> {
   );
 }
 
+async function openReportsTab(): Promise<void> {
+  await fireEvent.press(screen.getByTestId('bottom-tab-reports'));
+  await waitFor(() => expect(screen.getByTestId('reports-list')).toBeTruthy());
+}
+
 const resetStore = () => {
   useCivicStore.setState({
     userLocation: null,
@@ -262,12 +267,9 @@ describe('Civic Pulse Integration Tests', () => {
     await render(<App />);
 
     expect(screen.getByText('Civic Pulse')).toBeTruthy();
-    expect(
-      screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
-    ).toBeTruthy();
-    expect(screen.getByTestId('report-status-badge-rep-001')).toBeTruthy();
-    expect(screen.queryByTestId('report-status-action-rep-001')).toBeNull();
-    expect(screen.queryByTestId('delete-user-report-rep-001')).toBeNull();
+    expect(screen.getByTestId('home-dashboard')).toBeTruthy();
+    expect(screen.getByTestId('gps-status-card')).toBeTruthy();
+    expect(screen.queryByTestId('reports-list')).toBeNull();
     expect(
       screen.getByTestId('open-fullscreen-map-button').props.accessibilityHint
     ).toBe('Membuka peta interaktif layar penuh');
@@ -299,7 +301,20 @@ describe('Civic Pulse Integration Tests', () => {
       '© OpenStreetMap contributors'
     );
     expect(screen.getByTestId('geofence-banner')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('close-fullscreen-map-button'));
+    await openReportsTab();
+    expect(
+      screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
+    ).toBeTruthy();
+    expect(screen.getByTestId('report-status-badge-rep-001')).toBeTruthy();
+    expect(screen.queryByTestId('report-status-action-rep-001')).toBeNull();
+    expect(screen.queryByTestId('delete-user-report-rep-001')).toBeNull();
     expect(screen.getByTestId('report-card-rep-001')).toBeTruthy();
+    expect(
+      screen.getByTestId('report-thumbnail-placeholder-rep-001')
+    ).toBeTruthy();
+    expect(screen.getByTestId('report-time-rep-001')).toBeTruthy();
     expect(screen.getByTestId('report-distance-rep-001')).toHaveTextContent(
       'Jarak belum tersedia'
     );
@@ -320,8 +335,8 @@ describe('Civic Pulse Integration Tests', () => {
     expect(
       screen.getByTestId('bottom-tab-reports').props.accessibilityState.selected
     ).toBe(true);
-    expect(screen.getByTestId('tab-placeholder-reports')).toBeTruthy();
-    expect(screen.queryByTestId('reports-list')).toBeNull();
+    expect(screen.getByTestId('reports-list')).toBeTruthy();
+    expect(screen.getByTestId('report-card-rep-001')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('bottom-tab-documents'));
     expect(screen.getByTestId('tab-placeholder-documents')).toBeTruthy();
@@ -463,9 +478,10 @@ describe('Civic Pulse Integration Tests', () => {
     });
 
     await render(<App />);
+    await openReportsTab();
     await waitFor(() => {
       expect(screen.getByTestId('connectivity-status')).toHaveTextContent(
-        /Online · hanya data lokal/
+        /Online/
       );
     });
 
@@ -478,12 +494,16 @@ describe('Civic Pulse Integration Tests', () => {
       } as NetInfoState);
     });
     expect(screen.getByTestId('connectivity-status')).toHaveTextContent(
-      /Offline · laporan lokal tetap tersedia/
+      /Offline/
+    );
+    expect(screen.getByTestId('connectivity-status')).toHaveTextContent(
+      /Laporan lokal tetap tersedia/
     );
   });
 
   it('upvotes a report and reflects the updated count in both UI and Zustand store', async () => {
     await render(<App />);
+    await openReportsTab();
 
     expect(screen.getByTestId('upvote-count-rep-001')).toHaveTextContent('18');
 
@@ -496,10 +516,32 @@ describe('Civic Pulse Integration Tests', () => {
     expect(updatedReport?.upvotes).toBe(19);
   });
 
+  it('renders Vault photos and uses dark theme tokens in report cards', async () => {
+    jest.spyOn(ReactNative, 'useColorScheme').mockReturnValue('dark');
+    const report = createUserReport(
+      'user-report-thumbnail-dark',
+      'file:///documents/vault/report-user-report-thumbnail-dark.jpg'
+    );
+    useCivicStore.getState().addReport(report);
+    await render(<App />);
+    await openReportsTab();
+
+    expect(screen.getByTestId(`report-thumbnail-${report.id}`).props.source).toEqual({
+      uri: report.photoUri,
+    });
+    expect(
+      StyleSheet.flatten(screen.getByTestId(`report-card-${report.id}`).props.style)
+        .backgroundColor
+    ).toBe(DARK_THEME.surface);
+    expect(StyleSheet.flatten(screen.getByText(report.title).props.style).color)
+      .toBe(DARK_THEME.text);
+  });
+
   it('changes a user report status and shows its resolved badge and map marker state', async () => {
     const report = createUserReport('user-report-status-ui');
     useCivicStore.getState().addReport(report);
     await render(<App />);
+    await openReportsTab();
 
     const statusButton = screen.getByTestId(
       `report-status-action-${report.id}`
@@ -531,6 +573,7 @@ describe('Civic Pulse Integration Tests', () => {
       )?.status
     ).toBe('resolved');
 
+    await fireEvent.press(screen.getByTestId('bottom-tab-home'));
     await openFullscreenMap();
     await waitFor(() => {
       expect(
@@ -549,6 +592,7 @@ describe('Civic Pulse Integration Tests', () => {
     );
     useCivicStore.getState().addReport(report);
     await render(<App />);
+    await openReportsTab();
 
     expect(
       useCivicStore.getState().reports.some((item) => item.id === report.id)
@@ -609,6 +653,7 @@ describe('Civic Pulse Integration Tests', () => {
 
     alertSpy.mockRestore();
     mockWebViewInjectJavaScript.mockClear();
+    await fireEvent.press(screen.getByTestId('bottom-tab-home'));
     await openFullscreenMap();
     await waitFor(() => {
       expect(
@@ -634,6 +679,7 @@ describe('Civic Pulse Integration Tests', () => {
       new Error('Simulated file deletion failure')
     );
     await render(<App />);
+    await openReportsTab();
 
     let confirmDeletion: (() => void) | undefined;
     const alerts: string[] = [];
@@ -691,6 +737,7 @@ describe('Civic Pulse Integration Tests', () => {
 
   it('selects and clears a report via UI cards and synchronizes with Zustand store', async () => {
     await render(<App />);
+    await openReportsTab();
 
     await fireEvent.press(screen.getByTestId('report-card-rep-002'));
 
@@ -708,6 +755,7 @@ describe('Civic Pulse Integration Tests', () => {
   it('filters reports by category chip and RxJS-debounced search query', async () => {
     jest.useFakeTimers();
     await render(<App />);
+    await openReportsTab();
 
     await fireEvent.press(screen.getByTestId('category-chip-flooding'));
 
@@ -797,7 +845,7 @@ describe('Civic Pulse Integration Tests', () => {
     });
 
     expect(screen.getByTestId('permission-status-label')).toHaveTextContent(
-      'Izin: granted'
+      'Izin GPS: granted'
     );
 
     await act(async () => {
@@ -833,11 +881,14 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.getByTestId('tracking-profile-pill')).toHaveTextContent(
       `Berjalan (10 m) • ${INITIAL_DISASTER_ZONES.length} Zona`
     );
+    await fireEvent.press(screen.getByTestId('close-fullscreen-map-button'));
+    await openReportsTab();
     expect(screen.getByTestId('report-distance-rep-002')).toHaveTextContent(
       '49 m'
     );
 
     // Stopping GPS cleans up the active watch subscription (1st cleanup occurred on adaptive interval change)
+    await fireEvent.press(screen.getByTestId('bottom-tab-home'));
     await fireEvent.press(screen.getByTestId('tracking-toggle-button'));
     expect(screen.getByTestId('gps-status-text')).toHaveTextContent(
       'GPS nonaktif'
@@ -911,12 +962,15 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.getByTestId('simulation-badge')).toHaveTextContent(
       'Mode Simulasi'
     );
+    expect(useCivicStore.getState().reports).toHaveLength(3);
+    await openReportsTab();
     expect(screen.getByText('Laporan Infrastruktur (3)')).toBeTruthy();
     expect(screen.getByTestId('report-card-sim-rep-001')).toBeTruthy();
     expect(useCivicStore.getState().isSimulated).toBe(true);
     expect(useCivicStore.getState().selectedReportId).toBe('sim-rep-001');
 
     // Turning real GPS back on exits simulation mode automatically
+    await fireEvent.press(screen.getByTestId('bottom-tab-home'));
     await fireEvent.press(screen.getByTestId('tracking-toggle-button'));
 
     await waitFor(() => {
@@ -925,12 +979,13 @@ describe('Civic Pulse Integration Tests', () => {
 
     expect(useCivicStore.getState().isSimulated).toBe(false);
     expect(screen.queryByTestId('simulation-badge')).toBeNull();
-    expect(
-      screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
-    ).toBeTruthy();
     expect(screen.getByTestId('gps-status-text')).toHaveTextContent('GPS aktif');
 
     await fireEvent.press(screen.getByTestId('reset-data-button'));
+    expect(useCivicStore.getState().reports).toHaveLength(
+      INITIAL_CIVIC_REPORTS.length
+    );
+    await openReportsTab();
     expect(
       screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
     ).toBeTruthy();
@@ -943,6 +998,7 @@ describe('Civic Pulse Integration Tests', () => {
 
   it('applies green/white button states, accessibility props, and Reset feedback banner', async () => {
     jest.useFakeTimers();
+    jest.spyOn(ReactNative, 'useColorScheme').mockReturnValue('light');
     await render(<App />);
 
     const gpsBtn = screen.getByTestId('tracking-toggle-button');
