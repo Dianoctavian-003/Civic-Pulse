@@ -41,8 +41,13 @@ export type ReportCategory =
 
 export type LocalNotificationKind =
   | 'report_saved'
+  | 'report_status_changed'
   | 'geofence_entered'
-  | 'geofence_exited';
+  | 'geofence_exited'
+  | 'connection_offline'
+  | 'connection_online';
+
+export type LocalNotificationPreferences = Record<LocalNotificationKind, boolean>;
 
 export interface LocalNotification {
   id: string;
@@ -50,6 +55,7 @@ export interface LocalNotification {
   title: string;
   message: string;
   createdAt: string;
+  isRead: boolean;
 }
 
 export type ReportSeverity = 'low' | 'medium' | 'high' | 'critical';

@@ -94,6 +94,9 @@ function CivicPulseScreen() {
   const localNotifications = useCivicStore(
     (state) => state.localNotifications
   );
+  const notificationPreferences = useCivicStore(
+    (state) => state.notificationPreferences
+  );
   const disasterZones = useCivicStore(selectDisasterZones);
   const selectedReportId = useCivicStore(selectSelectedReportId);
   const activeCategoryFilter = useCivicStore(selectActiveCategoryFilter);
@@ -114,6 +117,15 @@ function CivicPulseScreen() {
   const addReport = useCivicStore((state) => state.addReport);
   const addLocalNotification = useCivicStore(
     (state) => state.addLocalNotification
+  );
+  const markLocalNotificationsRead = useCivicStore(
+    (state) => state.markLocalNotificationsRead
+  );
+  const clearLocalNotifications = useCivicStore(
+    (state) => state.clearLocalNotifications
+  );
+  const setLocalNotificationPreference = useCivicStore(
+    (state) => state.setLocalNotificationPreference
   );
   const updateUserReport = useCivicStore((state) => state.updateUserReport);
   const removeUserReport = useCivicStore((state) => state.removeUserReport);
@@ -150,6 +162,7 @@ function CivicPulseScreen() {
   const resetBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submittedLocalReportIdsRef = useRef(new Set<string>());
   const previousGeofenceStateRef = useRef<Map<string, boolean> | null>(null);
+  const previousOnlineStateRef = useRef<boolean | null>(null);
   const isFlexibleOrientation = isMapModalVisible || isReportModalVisible;
 
   useEffect(() => {
@@ -253,7 +266,7 @@ function CivicPulseScreen() {
   }, [disasterZones, userCoords]);
 
   useEffect(() => {
-    if (!userCoords) {
+    if (!userCoords || !isTracking) {
       previousGeofenceStateRef.current = null;
       return;
     }
@@ -277,7 +290,28 @@ function CivicPulseScreen() {
     previousGeofenceStateRef.current = new Map(
       geofenceAlerts.map((alert) => [alert.zone.id, alert.isInside])
     );
-  }, [addLocalNotification, geofenceAlerts, userCoords]);
+  }, [addLocalNotification, geofenceAlerts, isTracking, userCoords]);
+
+  useEffect(() => {
+    if (isOnline === null) {
+      return;
+    }
+
+    const previousOnlineState = previousOnlineStateRef.current;
+    if (
+      previousOnlineState !== null &&
+      previousOnlineState !== isOnline
+    ) {
+      addLocalNotification({
+        kind: isOnline ? 'connection_online' : 'connection_offline',
+        title: isOnline ? 'Koneksi kembali online' : 'Tidak ada koneksi',
+        message: isOnline
+          ? 'Koneksi internet tersedia kembali. Laporan lokal tetap tersimpan.'
+          : 'Koneksi internet terputus. Laporan tetap tersimpan di perangkat ini.',
+      });
+    }
+    previousOnlineStateRef.current = isOnline;
+  }, [addLocalNotification, isOnline]);
 
   const insideZonesCount = useMemo(
     () => geofenceAlerts.filter((alert) => alert.isInside).length,
@@ -389,6 +423,24 @@ function CivicPulseScreen() {
   const handleCloseNotifications = useCallback(() => {
     setIsNotificationsModalVisible(false);
   }, []);
+
+  const handleRequestClearNotifications = useCallback(() => {
+    if (localNotifications.length === 0) {
+      return;
+    }
+    Alert.alert(
+      'Hapus semua peringatan?',
+      'Riwayat peringatan lokal akan dihapus dari perangkat ini.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus semua',
+          style: 'destructive',
+          onPress: clearLocalNotifications,
+        },
+      ]
+    );
+  }, [clearLocalNotifications, localNotifications.length]);
 
   const handleViewAllReports = useCallback(() => {
     setCategoryFilter('all');
@@ -752,7 +804,9 @@ function CivicPulseScreen() {
       : activeTab === 'documents'
         ? 'Dokumen'
         : 'Profil';
-  const unreadNotificationCount = localNotifications.length;
+  const unreadNotificationCount = localNotifications.filter(
+    (notification) => !notification.isRead
+  ).length;
   const renderHeaderActions = (isBrandHeader: boolean) => (
     <View
       testID="header-secondary-actions"
@@ -1005,7 +1059,10 @@ function CivicPulseScreen() {
           theme={theme}
           themePreference={themePreference}
           version={appConfig.expo.version}
+          reports={reports}
+          notificationPreferences={notificationPreferences}
           onThemePreferenceChange={setThemePreference}
+          onNotificationPreferenceChange={setLocalNotificationPreference}
         />
       ) : (
         <NavigationTabPlaceholder
@@ -1037,6 +1094,8 @@ function CivicPulseScreen() {
         notifications={localNotifications}
         theme={theme}
         onClose={handleCloseNotifications}
+        onMarkAllRead={markLocalNotificationsRead}
+        onClearAll={handleRequestClearNotifications}
       />
       <ReportDetailModal
         report={detailReport}

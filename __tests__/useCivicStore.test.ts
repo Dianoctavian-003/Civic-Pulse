@@ -12,6 +12,7 @@ import {
   INITIAL_DISASTER_ZONES,
 } from '../src/data/mockCivicData';
 import {
+  DEFAULT_LOCAL_NOTIFICATION_PREFERENCES,
   selectActiveCategoryFilter,
   selectDisasterZones,
   selectIsEmergencyMode,
@@ -58,6 +59,9 @@ const resetStoreForTest = () => {
     isSimulated: false,
     themePreference: 'system',
     localNotifications: [],
+    notificationPreferences: {
+      ...DEFAULT_LOCAL_NOTIFICATION_PREFERENCES,
+    },
     hasHydrated: true,
   });
 };
@@ -205,11 +209,65 @@ describe('useCivicStore', () => {
     expect(notifications).toHaveLength(50);
     expect(notifications[0].title).toBe('Laporan 54');
     expect(notifications[49].title).toBe('Laporan 5');
+    expect(notifications[0].isRead).toBe(false);
 
     const persistedValue = await AsyncStorage.getItem('civic-pulse-store');
     expect(
       JSON.parse(persistedValue!).state.localNotifications
     ).toHaveLength(50);
+  });
+
+  it('persists read markers and per-kind notification preferences', async () => {
+    useCivicStore.getState().addLocalNotification({
+      kind: 'report_saved',
+      title: 'Laporan tersimpan',
+      message: 'Tersimpan di perangkat ini.',
+    });
+    useCivicStore.getState().markLocalNotificationsRead();
+    useCivicStore
+      .getState()
+      .setLocalNotificationPreference('connection_offline', false);
+
+    const state = useCivicStore.getState();
+    expect(state.localNotifications[0].isRead).toBe(true);
+    expect(state.notificationPreferences.connection_offline).toBe(false);
+
+    const persistedValue = await AsyncStorage.getItem('civic-pulse-store');
+    expect(JSON.parse(persistedValue!).state).toMatchObject({
+      localNotifications: [{ isRead: true }],
+      notificationPreferences: { connection_offline: false },
+    });
+  });
+
+  it('honors disabled notification preferences when report status changes', () => {
+    const report = {
+      id: 'report-status-notification',
+      title: 'Pohon tumbang',
+      description: 'Pohon menutup jalan.',
+      category: 'fallen_tree' as const,
+      severity: 'medium' as const,
+      status: 'pending' as const,
+      coordinate: { latitude: -7.8, longitude: 110.3 },
+      address: '-7.80000, 110.30000',
+      reportedAt: '2026-12-24T06:00:00.000Z',
+      reporterName: 'Pelapor',
+      upvotes: 0,
+    };
+    useCivicStore.getState().addReport(report);
+    useCivicStore
+      .getState()
+      .setLocalNotificationPreference('report_status_changed', false);
+
+    useCivicStore.getState().updateUserReportStatus(report.id, 'resolved');
+    expect(useCivicStore.getState().localNotifications).toHaveLength(0);
+
+    useCivicStore
+      .getState()
+      .setLocalNotificationPreference('report_status_changed', true);
+    useCivicStore.getState().updateUserReportStatus(report.id, 'pending');
+    expect(useCivicStore.getState().localNotifications).toMatchObject([
+      { kind: 'report_status_changed', isRead: false },
+    ]);
   });
 
   it('persists reports using the newly supported local categories', async () => {

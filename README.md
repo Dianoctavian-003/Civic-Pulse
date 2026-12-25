@@ -35,11 +35,11 @@ src/
     ├── CivicMapSection.tsx     # Leaflet di WebView + marker laporan + lingkaran geofence
     ├── ReportCreationModal.tsx # Kamera JIT, formulir laporan, dan watermark yang diraster ke foto
     ├── ReportDetailModal.tsx  # Detail, edit tervalidasi, dan aksi terbatas pada laporan buatan pengguna
-    ├── ProfileTab.tsx         # Identitas SecureStore, pilihan tema persisten, dan privasi
+    ├── ProfileTab.tsx         # Identitas SecureStore, tema, aktivitas, notifikasi, dan bantuan
     ├── DocumentVaultModal.tsx  # Daftar, pratinjau, dan penghapusan foto lokal
     ├── GeofenceBanner.tsx      # Banner status peringatan dini zona rawan bencana
     ├── HomeOverview.tsx        # Beranda: banner laporan, kategori, peta, dan laporan terkini
-    ├── LocalNotificationModal.tsx # Riwayat laporan tersimpan dan transisi geofence lokal
+    ├── LocalNotificationModal.tsx # Riwayat peringatan lokal, status dibaca, dan aksi hapus
     ├── CategoryFilterBar.tsx   # Filter kategori & pencarian reaktif (RxJS debounceTime + distinctUntilChanged + switchMap)
     ├── LoadingSkeleton.tsx     # Placeholder shimmer Reanimated dengan cleanup
     └── ReportCard.tsx          # Kartu laporan warga teroptimasi React.memo + jarak Haversine
@@ -51,11 +51,12 @@ src/
 - Beranda menempatkan banner pembuatan laporan, kontrol GPS, simulasi, reset, dan status GPS sebelum kategori. Banner laporan terpilih hanya tampil di tab Laporan; “Lihat Semua” membuka tab tersebut.
 - Pratinjau peta Beranda disertai laporan terbaru beserta jarak. Peta layar penuh memiliki bar filter kategori setinggi chip yang tidak mengambil ruang fleksibel dari peta, memulihkan posisi dan zoom selama sesi, serta tetap menampilkan banner geofence.
 - Token tema memakai biru sebagai warna brand/aksen; hijau dipakai untuk status sukses dan aman. Komponen menggunakan token untuk menjaga kontras pada tema terang dan gelap.
-- Ikon lonceng membuka riwayat lokal untuk laporan yang tersimpan dan transisi masuk/keluar geofence. Riwayat disimpan di Zustand/AsyncStorage dengan batas 50 item; fitur ini bukan notifikasi push.
+- Ikon lonceng membuka pusat peringatan yang disimpan di perangkat melalui Zustand/AsyncStorage dengan batas 50 item. Isinya mencakup laporan tersimpan, perubahan status laporan, transisi masuk/keluar geofence saat GPS aktif, dan perubahan koneksi setelah status awal diketahui. Badge menghitung item belum dibaca; pengguna dapat menandai semua dibaca atau menghapus riwayat setelah konfirmasi.
 - Kategori Beranda: Jalan Berlubang, Pohon Tumbang, Banjir, Tanah Longsor, Lampu Jalan Mati, Sampah Menumpuk, Kerusakan Fasilitas Umum, dan Lainnya. Kategori lama (jembatan dan drainase) dipertahankan agar laporan tersimpan dan data contoh tetap terbaca. Warna serta marker peta mengikuti kategori.
 - Laporan menampilkan kartu dengan thumbnail foto Vault atau placeholder, kategori, status, urgensi, jarak, waktu, dan upvote; pencarian RxJS, filter kategori, dan status koneksi berada pada layar ini.
 - Detail laporan menampilkan foto dan seluruh metadata. Hanya laporan buatan pengguna yang dapat diedit (kategori, deskripsi, status) atau dihapus setelah konfirmasi; perubahan dipersistenkan di Zustand, dan foto Vault ikut dibersihkan. Data contoh dan komunitas hanya-baca.
-- Profil mengelola nama/nomor HP melalui SecureStore serta pilihan tema Terang/Gelap/Otomatis yang dipersistenkan. Ringkasan privasi menegaskan foto Vault tidak dienkripsi dan laporan contoh bersifat lokal.
+- Profil mengelola nama/nomor HP melalui SecureStore serta pilihan tema Terang/Gelap/Otomatis yang dipersistenkan. Ringkasan aktivitas menampilkan jumlah laporan per status; preferensi tiap jenis peringatan dan panduan singkat tersedia di Profil. Ringkasan privasi menegaskan foto Vault tidak dienkripsi, identitas disimpan di SecureStore, dan laporan contoh bersifat lokal.
+- Peringatan hanya dicatat dan ditampilkan di aplikasi pada perangkat ini. Peringatan lokal tidak memakai server, layanan `expo-notifications`, atau push notification; preferensi dan penanda sudah dibaca juga tersimpan lokal.
 - Dokumen masih menunggu tahap implementasi berikutnya. Layar baru mengikuti token tema terang/gelap yang sudah tersedia.
 
 ### Fitur Utama Pertemuan 9

@@ -17,6 +17,8 @@ interface LocalNotificationModalProps {
   notifications: LocalNotification[];
   theme: ThemeColors;
   onClose: () => void;
+  onMarkAllRead: () => void;
+  onClearAll: () => void;
 }
 
 function formatCreatedAt(timestamp: string): string {
@@ -32,13 +34,31 @@ function formatCreatedAt(timestamp: string): string {
   });
 }
 
+const NOTIFICATION_ICONS: Record<
+  LocalNotification['kind'],
+  React.ComponentProps<typeof Ionicons>['name']
+> = {
+  report_saved: 'checkmark-circle-outline',
+  report_status_changed: 'refresh-outline',
+  geofence_entered: 'enter-outline',
+  geofence_exited: 'exit-outline',
+  connection_offline: 'cloud-offline-outline',
+  connection_online: 'cloud-done-outline',
+};
+
 export const LocalNotificationModal = React.memo(
   function LocalNotificationModal({
     visible,
     notifications,
     theme,
     onClose,
+    onMarkAllRead,
+    onClearAll,
   }: LocalNotificationModalProps) {
+    const unreadCount = notifications.filter(
+      (notification) => !notification.isRead
+    ).length;
+
     return (
       <Modal
         visible={visible}
@@ -62,7 +82,7 @@ export const LocalNotificationModal = React.memo(
                 Peringatan lokal
               </Text>
               <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-                Disimpan di perangkat ini
+                Disimpan di perangkat ini · tanpa push notification
               </Text>
             </View>
             <Pressable
@@ -76,6 +96,51 @@ export const LocalNotificationModal = React.memo(
               accessibilityLabel="Tutup peringatan lokal"
             >
               <Ionicons name="close" size={22} color={theme.text} />
+            </Pressable>
+          </View>
+
+          <View style={styles.actionsRow}>
+            <Pressable
+              testID="mark-notifications-read-button"
+              onPress={onMarkAllRead}
+              disabled={unreadCount === 0}
+              style={({ pressed }) => [
+                styles.actionButton,
+                {
+                  backgroundColor: theme.accent,
+                  borderColor: theme.accent,
+                },
+                unreadCount === 0 && styles.disabled,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Tandai semua peringatan sudah dibaca"
+              accessibilityState={{ disabled: unreadCount === 0 }}
+            >
+              <Text style={[styles.actionText, { color: theme.accentSolidText }]}>
+                Tandai dibaca
+              </Text>
+            </Pressable>
+            <Pressable
+              testID="clear-all-notifications-button"
+              onPress={onClearAll}
+              disabled={notifications.length === 0}
+              style={({ pressed }) => [
+                styles.actionButton,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: theme.dangerBorder,
+                },
+                notifications.length === 0 && styles.disabled,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Hapus semua peringatan lokal"
+              accessibilityState={{ disabled: notifications.length === 0 }}
+            >
+              <Text style={[styles.actionText, { color: theme.dangerText }]}>
+                Hapus semua
+              </Text>
             </Pressable>
           </View>
 
@@ -129,21 +194,22 @@ const LocalNotificationCard = React.memo(function LocalNotificationCard({
   notification,
   theme,
 }: LocalNotificationCardProps) {
-  const icon =
-    notification.kind === 'report_saved'
-      ? 'checkmark-circle-outline'
-      : notification.kind === 'geofence_entered'
-        ? 'enter-outline'
-        : 'exit-outline';
+  const icon = NOTIFICATION_ICONS[notification.kind];
 
   return (
     <View
       testID={`local-notification-${notification.kind}`}
       style={[
         styles.card,
-        { backgroundColor: theme.surface, borderColor: theme.border },
+        {
+          backgroundColor: notification.isRead
+            ? theme.surface
+            : theme.surfaceSelected,
+          borderColor: notification.isRead ? theme.border : theme.accent,
+        },
       ]}
       accessibilityRole="text"
+      accessibilityLabel={`${notification.title}, ${notification.isRead ? 'sudah dibaca' : 'belum dibaca'}`}
     >
       <View style={[styles.iconWrap, { backgroundColor: theme.accentSoft }]}>
         <Ionicons name={icon} size={20} color={theme.accentText} />
@@ -153,9 +219,19 @@ const LocalNotificationCard = React.memo(function LocalNotificationCard({
           <Text style={[styles.cardTitle, { color: theme.text }]}>
             {notification.title}
           </Text>
-          <Text style={[styles.time, { color: theme.textMuted }]}>
-            {formatCreatedAt(notification.createdAt)}
-          </Text>
+          <View style={styles.cardMeta}>
+            {!notification.isRead ? (
+              <Text
+                testID={`notification-unread-label-${notification.id}`}
+                style={[styles.unreadLabel, { color: theme.accentText }]}
+              >
+                Belum dibaca
+              </Text>
+            ) : null}
+            <Text style={[styles.time, { color: theme.textMuted }]}>
+              {formatCreatedAt(notification.createdAt)}
+            </Text>
+          </View>
         </View>
         <Text style={[styles.message, { color: theme.textSecondary }]}>
           {notification.message}
@@ -194,6 +270,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 24,
   },
+  actionsRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    gap: 8,
+  },
+  actionButton: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  actionText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
   list: {
     padding: 16,
     gap: 10,
@@ -218,9 +313,17 @@ const styles = StyleSheet.create({
   },
   cardHeading: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  cardMeta: {
+    alignItems: 'flex-end',
+    gap: 3,
+  },
+  unreadLabel: {
+    fontSize: 10,
+    fontWeight: '800',
   },
   cardTitle: {
     flex: 1,
@@ -251,5 +354,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     textAlign: 'center',
+  },
+  disabled: {
+    opacity: 0.55,
+  },
+  pressed: {
+    opacity: 0.75,
   },
 });

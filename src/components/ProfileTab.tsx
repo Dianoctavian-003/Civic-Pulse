@@ -5,6 +5,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -16,12 +17,24 @@ import {
   saveReporterIdentity,
 } from '../services/reporterIdentity';
 import type { ThemeColors, ThemePreference } from '../theme/colors';
+import type {
+  CivicReport,
+  LocalNotificationKind,
+  LocalNotificationPreferences,
+  ReportStatus,
+} from '../types/civic';
 
 interface ProfileTabProps {
   theme: ThemeColors;
   themePreference: ThemePreference;
   version: string;
+  reports: CivicReport[];
+  notificationPreferences: LocalNotificationPreferences;
   onThemePreferenceChange: (preference: ThemePreference) => void;
+  onNotificationPreferenceChange: (
+    kind: LocalNotificationKind,
+    enabled: boolean
+  ) => void;
 }
 
 const THEME_OPTIONS: {
@@ -50,11 +63,65 @@ const THEME_OPTIONS: {
   },
 ];
 
+const REPORT_STATUS_OPTIONS: {
+  value: ReportStatus;
+  label: string;
+  color: keyof Pick<
+    ThemeColors,
+    'accent' | 'warningText' | 'activeGreen' | 'dangerText'
+  >;
+}[] = [
+  { value: 'pending', label: 'Menunggu', color: 'warningText' },
+  { value: 'verified', label: 'Terverifikasi', color: 'accent' },
+  { value: 'in_progress', label: 'Ditangani', color: 'accent' },
+  { value: 'resolved', label: 'Teratasi', color: 'activeGreen' },
+];
+
+const NOTIFICATION_OPTIONS: {
+  kind: LocalNotificationKind;
+  label: string;
+  description: string;
+}[] = [
+  {
+    kind: 'report_saved',
+    label: 'Laporan tersimpan',
+    description: 'Saat laporan baru disimpan di perangkat.',
+  },
+  {
+    kind: 'report_status_changed',
+    label: 'Status laporan berubah',
+    description: 'Saat status laporan buatan Anda diperbarui.',
+  },
+  {
+    kind: 'geofence_entered',
+    label: 'Masuk zona',
+    description: 'Saat GPS aktif dan memasuki zona geofence.',
+  },
+  {
+    kind: 'geofence_exited',
+    label: 'Keluar zona',
+    description: 'Saat GPS aktif dan meninggalkan zona geofence.',
+  },
+  {
+    kind: 'connection_offline',
+    label: 'Koneksi offline',
+    description: 'Saat perangkat kehilangan koneksi internet.',
+  },
+  {
+    kind: 'connection_online',
+    label: 'Koneksi online',
+    description: 'Saat koneksi internet tersedia kembali.',
+  },
+];
+
 export const ProfileTab = React.memo(function ProfileTab({
   theme,
   themePreference,
   version,
+  reports,
+  notificationPreferences,
   onThemePreferenceChange,
+  onNotificationPreferenceChange,
 }: ProfileTabProps) {
   const [identity, setIdentity] = useState<ReporterIdentity | null>(null);
   const [name, setName] = useState('');
@@ -64,6 +131,17 @@ export const ProfileTab = React.memo(function ProfileTab({
   const [isSavingIdentity, setIsSavingIdentity] = useState(false);
   const [identityError, setIdentityError] = useState<string | null>(null);
   const [identityMessage, setIdentityMessage] = useState<string | null>(null);
+  const reportCounts = React.useMemo(
+    () =>
+      reports.reduce<Record<ReportStatus, number>>(
+        (counts, report) => ({
+          ...counts,
+          [report.status]: counts[report.status] + 1,
+        }),
+        { pending: 0, verified: 0, in_progress: 0, resolved: 0 }
+      ),
+    [reports]
+  );
 
   useEffect(() => {
     let active = true;
@@ -181,6 +259,64 @@ export const ProfileTab = React.memo(function ProfileTab({
         <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
           Identitas dan preferensi aplikasi di perangkat ini.
         </Text>
+      </View>
+
+      <View
+        testID="profile-activity-card"
+        style={[
+          styles.card,
+          { backgroundColor: theme.surface, borderColor: theme.border },
+        ]}
+      >
+        <View style={styles.cardHeading}>
+          <View
+            style={[
+              styles.headingIcon,
+              { backgroundColor: theme.accentSoft },
+            ]}
+          >
+            <Ionicons
+              name="stats-chart-outline"
+              size={20}
+              color={theme.accentText}
+            />
+          </View>
+          <View style={styles.cardHeadingText}>
+            <Text style={[styles.cardTitle, { color: theme.text }]}>
+              Ringkasan Aktivitas
+            </Text>
+            <Text style={[styles.cardSubtitle, { color: theme.textMuted }]}>
+              Jumlah laporan pada aplikasi menurut status.
+            </Text>
+          </View>
+        </View>
+        <View style={styles.activityGrid}>
+          {REPORT_STATUS_OPTIONS.map((status) => (
+            <View
+              key={status.value}
+              testID={`profile-report-count-${status.value}`}
+              style={[
+                styles.activityItem,
+                {
+                  backgroundColor: theme.surfaceMuted,
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.activityCount,
+                  { color: theme[status.color] },
+                ]}
+              >
+                {reportCounts[status.value]}
+              </Text>
+              <Text style={[styles.activityLabel, { color: theme.textMuted }]}>
+                {status.label}
+              </Text>
+            </View>
+          ))}
+        </View>
       </View>
 
       <View
@@ -416,6 +552,115 @@ export const ProfileTab = React.memo(function ProfileTab({
       </View>
 
       <View
+        testID="profile-notification-settings"
+        style={[
+          styles.card,
+          { backgroundColor: theme.surface, borderColor: theme.border },
+        ]}
+      >
+        <View style={styles.cardHeading}>
+          <View
+            style={[
+              styles.headingIcon,
+              { backgroundColor: theme.accentSoft },
+            ]}
+          >
+            <Ionicons
+              name="notifications-outline"
+              size={20}
+              color={theme.accentText}
+            />
+          </View>
+          <View style={styles.cardHeadingText}>
+            <Text style={[styles.cardTitle, { color: theme.text }]}>
+              Pengaturan Peringatan
+            </Text>
+            <Text style={[styles.cardSubtitle, { color: theme.textMuted }]}>
+              Peringatan lokal tersimpan di perangkat, tanpa push notification.
+            </Text>
+          </View>
+        </View>
+        {NOTIFICATION_OPTIONS.map((option) => (
+          <View
+            key={option.kind}
+            style={[
+              styles.notificationPreferenceRow,
+              { borderBottomColor: theme.border },
+            ]}
+          >
+            <View style={styles.notificationPreferenceText}>
+              <Text
+                style={[
+                  styles.notificationPreferenceTitle,
+                  { color: theme.text },
+                ]}
+              >
+                {option.label}
+              </Text>
+              <Text
+                style={[
+                  styles.notificationPreferenceDescription,
+                  { color: theme.textMuted },
+                ]}
+              >
+                {option.description}
+              </Text>
+            </View>
+            <Switch
+              testID={`profile-notification-${option.kind}`}
+              value={notificationPreferences[option.kind]}
+              onValueChange={(enabled) =>
+                onNotificationPreferenceChange(option.kind, enabled)
+              }
+              trackColor={{ false: theme.border, true: theme.accent }}
+              thumbColor={theme.surface}
+              accessibilityRole="switch"
+              accessibilityLabel={option.label}
+              accessibilityState={{
+                checked: notificationPreferences[option.kind],
+              }}
+            />
+          </View>
+        ))}
+      </View>
+
+      <View
+        testID="profile-report-help"
+        style={[
+          styles.card,
+          { backgroundColor: theme.surface, borderColor: theme.border },
+        ]}
+      >
+        <View style={styles.cardHeading}>
+          <View
+            style={[
+              styles.headingIcon,
+              { backgroundColor: theme.accentSoft },
+            ]}
+          >
+            <Ionicons
+              name="help-circle-outline"
+              size={20}
+              color={theme.accentText}
+            />
+          </View>
+          <View style={styles.cardHeadingText}>
+            <Text style={[styles.cardTitle, { color: theme.text }]}>
+              Bantuan Singkat
+            </Text>
+            <Text style={[styles.cardSubtitle, { color: theme.textMuted }]}>
+              Cara membuat laporan
+            </Text>
+          </View>
+        </View>
+        <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
+          1. Pilih banner laporan atau kategori di Beranda.{'\n'}
+          2. Ambil foto kejadian dan isi deskripsinya.{'\n'}
+          3. Simpan; laporan tersedia di perangkat ini.
+        </Text>
+      </View>
+
+      <View
         style={[
           styles.card,
           { backgroundColor: theme.surface, borderColor: theme.border },
@@ -459,6 +704,10 @@ export const ProfileTab = React.memo(function ProfileTab({
             menerima metadata laporan, bukan identitas atau foto.
           </Text>
         </View>
+        <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
+          Peringatan disimpan lokal di perangkat. Aplikasi tidak memakai login
+          atau push notification.
+        </Text>
       </View>
     </ScrollView>
   );
@@ -572,6 +821,49 @@ const styles = StyleSheet.create({
   cardSubtitle: {
     fontSize: 12,
     lineHeight: 17,
+  },
+  activityGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  activityItem: {
+    flexBasis: '48%',
+    minHeight: 64,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    gap: 2,
+  },
+  activityCount: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  activityLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  notificationPreferenceRow: {
+    minHeight: 66,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 6,
+    gap: 8,
+  },
+  notificationPreferenceText: {
+    flex: 1,
+    gap: 2,
+  },
+  notificationPreferenceTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  notificationPreferenceDescription: {
+    fontSize: 11,
+    lineHeight: 16,
   },
   identityContent: {
     gap: 5,

@@ -94,7 +94,10 @@ import {
   INITIAL_CIVIC_REPORTS,
   INITIAL_DISASTER_ZONES,
 } from '../src/data/mockCivicData';
-import { useCivicStore } from '../src/store/useCivicStore';
+import {
+  DEFAULT_LOCAL_NOTIFICATION_PREFERENCES,
+  useCivicStore,
+} from '../src/store/useCivicStore';
 import { DARK_THEME, LIGHT_THEME } from '../src/theme/colors';
 import type { CivicReport } from '../src/types/civic';
 
@@ -264,6 +267,9 @@ const resetStore = () => {
     isSimulated: false,
     themePreference: 'system',
     localNotifications: [],
+    notificationPreferences: {
+      ...DEFAULT_LOCAL_NOTIFICATION_PREFERENCES,
+    },
     hasHydrated: true,
   });
 };
@@ -433,6 +439,12 @@ describe('Civic Pulse Integration Tests', () => {
     await fireEvent.press(screen.getByTestId('open-local-notifications'));
     expect(screen.getByTestId('local-notifications-modal')).toBeTruthy();
     expect(screen.getByText('Laporan tersimpan')).toBeTruthy();
+    expect(screen.getByText('Belum dibaca')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('mark-notifications-read-button'));
+    await waitFor(() =>
+      expect(screen.queryByTestId('notification-unread-badge')).toBeNull()
+    );
+    expect(useCivicStore.getState().localNotifications[0].isRead).toBe(true);
     await fireEvent.press(screen.getByTestId('close-local-notifications'));
 
     await fireEvent.press(screen.getByTestId('home-view-all-categories'));
@@ -462,6 +474,25 @@ describe('Civic Pulse Integration Tests', () => {
         speed: 0,
         heading: 0,
         timestamp: 1700000000000,
+      });
+    });
+    expect(
+      useCivicStore
+        .getState()
+        .localNotifications.some((notification) =>
+          notification.kind.startsWith('geofence_')
+        )
+    ).toBe(false);
+
+    await act(async () => {
+      useCivicStore.getState().setTrackingActive(true);
+      useCivicStore.getState().setUserLocation({
+        coords: { latitude: -7.75, longitude: 110.4 },
+        accuracy: 5,
+        altitude: 100,
+        speed: 0,
+        heading: 0,
+        timestamp: 1700000000500,
       });
     });
     await act(async () => {
@@ -605,6 +636,68 @@ describe('Civic Pulse Integration Tests', () => {
     ).toBe(DARK_THEME.background);
     const persistedStore = await AsyncStorage.getItem('civic-pulse-store');
     expect(JSON.parse(persistedStore!).state.themePreference).toBe('dark');
+  });
+
+  it('shows activity totals and persists profile notification preferences', async () => {
+    await render(<App />);
+    await fireEvent.press(screen.getByTestId('bottom-tab-profile'));
+    await waitFor(() =>
+      expect(screen.getByTestId('profile-activity-card')).toBeTruthy()
+    );
+
+    const pendingCount = useCivicStore
+      .getState()
+      .reports.filter((report) => report.status === 'pending').length;
+    expect(
+      screen.getByTestId('profile-report-count-pending')
+    ).toHaveTextContent(`${pendingCount}Menunggu`);
+    expect(screen.getByTestId('profile-report-help')).toBeTruthy();
+    expect(screen.getByTestId('profile-notification-settings')).toBeTruthy();
+
+    await fireEvent(
+      screen.getByTestId('profile-notification-report_saved'),
+      'valueChange',
+      false
+    );
+    expect(
+      useCivicStore.getState().notificationPreferences.report_saved
+    ).toBe(false);
+    useCivicStore.getState().addLocalNotification({
+      kind: 'report_saved',
+      title: 'Laporan tersimpan',
+      message: 'Tersimpan di perangkat ini.',
+    });
+    expect(useCivicStore.getState().localNotifications).toHaveLength(0);
+
+    const persistedStore = await AsyncStorage.getItem('civic-pulse-store');
+    expect(JSON.parse(persistedStore!).state.notificationPreferences.report_saved)
+      .toBe(false);
+  });
+
+  it('confirms before clearing the local notification history', async () => {
+    useCivicStore.getState().addLocalNotification({
+      kind: 'report_saved',
+      title: 'Laporan tersimpan',
+      message: 'Tersimpan di perangkat ini.',
+    });
+    await render(<App />);
+    await fireEvent.press(screen.getByTestId('open-local-notifications'));
+
+    let confirmClear: (() => void) | undefined;
+    jest.spyOn(ReactNative.Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      const onPress = buttons?.find((button) => button.text === 'Hapus semua')?.onPress;
+      confirmClear = onPress ? () => onPress() : undefined;
+    });
+
+    await fireEvent.press(screen.getByTestId('clear-all-notifications-button'));
+    expect(useCivicStore.getState().localNotifications).toHaveLength(1);
+    await act(async () => {
+      confirmClear?.();
+    });
+    await waitFor(() =>
+      expect(useCivicStore.getState().localNotifications).toHaveLength(0)
+    );
+    expect(screen.getByTestId('empty-local-notifications')).toBeTruthy();
   });
 
   it('unregisters the WebView message listener on unmount', async () => {
@@ -753,6 +846,31 @@ describe('Civic Pulse Integration Tests', () => {
     );
     expect(screen.getByTestId('connectivity-status')).toHaveTextContent(
       /Laporan lokal tetap tersedia/
+    );
+    expect(
+      useCivicStore
+        .getState()
+        .localNotifications.some(
+          (notification) => notification.kind === 'connection_offline'
+        )
+    ).toBe(true);
+
+    await act(async () => {
+      networkListener?.({
+        type: 'unknown',
+        isConnected: true,
+        isInternetReachable: null,
+        details: null,
+      } as NetInfoState);
+    });
+    await waitFor(() =>
+      expect(
+        useCivicStore
+          .getState()
+          .localNotifications.some(
+            (notification) => notification.kind === 'connection_online'
+          )
+      ).toBe(true)
     );
   });
 

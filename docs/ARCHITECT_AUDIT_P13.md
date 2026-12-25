@@ -34,8 +34,16 @@
 | Pass | [ReportDetailModal.tsx](../src/components/ReportDetailModal.tsx) validates category, non-empty description (up to 500 characters), and user-report status before saving through the persisted [useCivicStore.ts](../src/store/useCivicStore.ts) action. Demo and community reports render as read-only. |
 | Pass | [App.tsx](../App.tsx) confirms user-report deletion, removes its local metadata/marker, then deletes the associated Vault file. File deletion failures are logged and surfaced without restoring a removed report or crashing the UI. |
 | Pass | [ProfileTab.tsx](../src/components/ProfileTab.tsx) loads, saves, and deletes reporter identity through [reporterIdentity.ts](../src/services/reporterIdentity.ts); storage failures are reported in the interface. |
-| Pass | Profile theme choices update the persisted Zustand theme preference; profile and detail surfaces consume the shared light/dark theme tokens. |
+| Pass | Profile theme choices and six local-alert preferences update the persisted Zustand store. The profile also summarizes report counts by status, provides report-creation help, and states the local-storage/privacy boundaries. |
 | Pass | Detail edit fields use `KeyboardAvoidingView`; editable actions and selectors have accessible labels and touch targets of at least 44 points. |
+
+## Check 5: Local Alert Center
+
+| Status | Evidence |
+| --- | --- |
+| Pass | [useCivicStore.ts](../src/store/useCivicStore.ts) persists alert history and per-kind preferences, defaults old records without a read marker to unread, and caps history at 50 items. |
+| Pass | [App.tsx](../App.tsx) records report saves/status changes, connection transitions after initial connectivity is known, and geofence transitions only while GPS tracking is active. Store preferences gate each alert kind. |
+| Pass | [LocalNotificationModal.tsx](../src/components/LocalNotificationModal.tsx) shows unread state and offers mark-all-read and confirmed clear-all actions. The center uses no push-notification service. |
 
 ## Profiling results
 

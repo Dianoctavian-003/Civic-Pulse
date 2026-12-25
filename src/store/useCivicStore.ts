@@ -18,6 +18,7 @@ import {
   LocationTelemetry,
   LocalNotification,
   LocalNotificationKind,
+  LocalNotificationPreferences,
   ReportCategory,
   ReportSeverity,
   ReportStatus,
@@ -32,9 +33,19 @@ interface PersistedCivicState {
   userReports?: unknown;
   communityReports?: unknown;
   localNotifications?: unknown;
+  notificationPreferences?: unknown;
 }
 
 export const LOCAL_NOTIFICATION_LIMIT = 50;
+export const DEFAULT_LOCAL_NOTIFICATION_PREFERENCES: LocalNotificationPreferences =
+  {
+    report_saved: true,
+    report_status_changed: true,
+    geofence_entered: true,
+    geofence_exited: true,
+    connection_offline: true,
+    connection_online: true,
+  };
 
 const REPORT_CATEGORIES: readonly ReportCategory[] = [
   'road_damage',
@@ -50,8 +61,11 @@ const REPORT_CATEGORIES: readonly ReportCategory[] = [
 ];
 const LOCAL_NOTIFICATION_KINDS: readonly LocalNotificationKind[] = [
   'report_saved',
+  'report_status_changed',
   'geofence_entered',
   'geofence_exited',
+  'connection_offline',
+  'connection_online',
 ];
 const REPORT_SEVERITIES: readonly ReportSeverity[] = [
   'low',
@@ -181,8 +195,52 @@ function parsePersistedLocalNotification(
     title: value.title,
     message: value.message,
     createdAt: value.createdAt,
+    isRead: typeof value.isRead === 'boolean' ? value.isRead : false,
   };
 }
+
+function parseLocalNotificationPreferences(
+  value: unknown
+): LocalNotificationPreferences {
+  const preferences = { ...DEFAULT_LOCAL_NOTIFICATION_PREFERENCES };
+  if (!isRecord(value)) {
+    return preferences;
+  }
+
+  LOCAL_NOTIFICATION_KINDS.forEach((kind) => {
+    if (typeof value[kind] === 'boolean') {
+      preferences[kind] = value[kind];
+    }
+  });
+  return preferences;
+}
+
+function appendLocalNotification(
+  localNotifications: LocalNotification[],
+  notificationPreferences: LocalNotificationPreferences,
+  notification: Pick<LocalNotification, 'kind' | 'title' | 'message'>
+): LocalNotification[] {
+  if (!notificationPreferences[notification.kind]) {
+    return localNotifications;
+  }
+
+  return [
+    {
+      ...notification,
+      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      createdAt: new Date().toISOString(),
+      isRead: false,
+    },
+    ...localNotifications,
+  ].slice(0, LOCAL_NOTIFICATION_LIMIT);
+}
+
+const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
+  pending: 'Menunggu',
+  verified: 'Terverifikasi',
+  in_progress: 'Sedang ditangani',
+  resolved: 'Teratasi',
+};
 
 function isThemePreference(value: unknown): value is ThemePreference {
   return value === 'system' || value === 'light' || value === 'dark';
@@ -223,6 +281,7 @@ export interface CivicState {
   isSimulated: boolean;
   themePreference: ThemePreference;
   localNotifications: LocalNotification[];
+  notificationPreferences: LocalNotificationPreferences;
   hasHydrated: boolean;
 
   // UDF Actions (Immutable updates only — zero direct state mutation)
@@ -234,6 +293,12 @@ export interface CivicState {
   addReport: (report: CivicReport) => void;
   addLocalNotification: (
     notification: Pick<LocalNotification, 'kind' | 'title' | 'message'>
+  ) => void;
+  markLocalNotificationsRead: () => void;
+  clearLocalNotifications: () => void;
+  setLocalNotificationPreference: (
+    kind: LocalNotificationKind,
+    enabled: boolean
   ) => void;
   mergeCommunityReports: (reports: readonly CommunityReport[]) => void;
   updateUserReportStatus: (
@@ -285,6 +350,9 @@ export const useCivicStore = create<CivicState>()(
       isSimulated: false,
       themePreference: 'system',
       localNotifications: [],
+      notificationPreferences: {
+        ...DEFAULT_LOCAL_NOTIFICATION_PREFERENCES,
+      },
       hasHydrated: false,
 
       setUserLocation: (telemetry) =>
@@ -325,15 +393,35 @@ export const useCivicStore = create<CivicState>()(
 
       addLocalNotification: (notification) =>
         set((state) => ({
-          localNotifications: [
-            {
-              ...notification,
-              id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-              createdAt: new Date().toISOString(),
-            },
-            ...state.localNotifications,
-          ].slice(0, LOCAL_NOTIFICATION_LIMIT),
+          localNotifications: appendLocalNotification(
+            state.localNotifications,
+            state.notificationPreferences,
+            notification
+          ),
         })),
+
+      markLocalNotificationsRead: () =>
+        set((state) => ({
+          localNotifications: state.localNotifications.map((notification) =>
+            notification.isRead
+              ? notification
+              : { ...notification, isRead: true }
+          ),
+        })),
+
+      clearLocalNotifications: () => set({ localNotifications: [] }),
+
+      setLocalNotificationPreference: (kind, enabled) =>
+        set((state) =>
+          state.notificationPreferences[kind] === enabled
+            ? state
+            : {
+                notificationPreferences: {
+                  ...state.notificationPreferences,
+                  [kind]: enabled,
+                },
+              }
+        ),
 
       mergeCommunityReports: (incomingReports) =>
         set((state) => {
@@ -380,9 +468,25 @@ export const useCivicStore = create<CivicState>()(
 
           const updateStatus = (report: CivicReport) =>
             report.id === reportId ? { ...report, status } : report;
+          const currentReport = state.userReports.find(
+            (report) => report.id === reportId
+          );
+          const localNotifications =
+            currentReport && currentReport.status !== status
+              ? appendLocalNotification(
+                  state.localNotifications,
+                  state.notificationPreferences,
+                  {
+                    kind: 'report_status_changed',
+                    title: 'Status laporan berubah',
+                    message: `"${currentReport.title}" berubah dari ${REPORT_STATUS_LABELS[currentReport.status]} menjadi ${REPORT_STATUS_LABELS[status]}.`,
+                  }
+                )
+              : state.localNotifications;
           return {
             reports: state.reports.map(updateStatus),
             userReports: state.userReports.map(updateStatus),
+            localNotifications,
           };
         }),
 
@@ -403,7 +507,10 @@ export const useCivicStore = create<CivicState>()(
 
         let updated = false;
         set((state) => {
-          if (!state.userReports.some((report) => report.id === reportId)) {
+          const currentReport = state.userReports.find(
+            (report) => report.id === reportId
+          );
+          if (!currentReport) {
             return state;
           }
 
@@ -417,9 +524,22 @@ export const useCivicStore = create<CivicState>()(
                   status: updates.status,
                 }
               : report;
+          const localNotifications =
+            currentReport.status !== updates.status
+              ? appendLocalNotification(
+                  state.localNotifications,
+                  state.notificationPreferences,
+                  {
+                    kind: 'report_status_changed',
+                    title: 'Status laporan berubah',
+                    message: `"${currentReport.title}" berubah dari ${REPORT_STATUS_LABELS[currentReport.status]} menjadi ${REPORT_STATUS_LABELS[updates.status]}.`,
+                  }
+                )
+              : state.localNotifications;
           return {
             reports: state.reports.map(updateReport),
             userReports: state.userReports.map(updateReport),
+            localNotifications,
           };
         });
         return updated;
@@ -560,6 +680,7 @@ export const useCivicStore = create<CivicState>()(
           0,
           LOCAL_NOTIFICATION_LIMIT
         ),
+        notificationPreferences: state.notificationPreferences,
         userReports: state.userReports.map(
           ({
             id,
@@ -647,6 +768,9 @@ export const useCivicStore = create<CivicState>()(
               )
               .slice(0, LOCAL_NOTIFICATION_LIMIT)
           : [];
+        const notificationPreferences = parseLocalNotificationPreferences(
+          persisted.notificationPreferences
+        );
 
         return {
           ...currentState,
@@ -656,6 +780,7 @@ export const useCivicStore = create<CivicState>()(
           userReports,
           communityReports,
           localNotifications,
+          notificationPreferences,
           reports: combineReports(userReports, communityReports),
         };
       },
