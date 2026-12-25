@@ -74,84 +74,86 @@ export const CivicMapModal = React.memo(function CivicMapModal({
               },
             ]}
           >
-          <View
-            style={[
-              styles.header,
-              {
-                backgroundColor: mapProps.theme.surface,
-                borderBottomColor: mapProps.theme.border,
-              },
-            ]}
-          >
-            <Animated.View style={closeButtonAnimationStyle}>
-              <Pressable
-                testID="close-fullscreen-map-button"
-                onPress={onClose}
-                onPressIn={handleClosePressIn}
-                onPressOut={handleClosePressOut}
-                style={({ pressed }) => [
-                  styles.closeButton,
-                  { backgroundColor: mapProps.theme.surfaceMuted },
-                  pressed && styles.pressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Tutup peta"
-              >
-                <Ionicons name="close" size={22} color={mapProps.theme.text} />
-              </Pressable>
-            </Animated.View>
-            <Text style={[styles.title, { color: mapProps.theme.text }]}>
-              Peta Komunitas
-            </Text>
-            <View style={styles.headerSpacer} />
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterRow}
-            accessibilityLabel="Filter kategori laporan di peta"
-          >
-            {MAP_CATEGORY_OPTIONS.map((item) => {
-              const isSelected = categoryFilter === item.value;
-              return (
+            <View
+              style={[
+                styles.header,
+                {
+                  backgroundColor: mapProps.theme.surface,
+                  borderBottomColor: mapProps.theme.border,
+                },
+              ]}
+            >
+              <Animated.View style={closeButtonAnimationStyle}>
                 <Pressable
-                  key={item.value}
-                  testID={`map-category-${item.value}`}
-                  onPress={() => onCategoryFilterChange(item.value)}
-                  style={[
-                    styles.filterChip,
-                    {
-                      backgroundColor: isSelected
-                        ? mapProps.theme.accent
-                        : mapProps.theme.surface,
-                      borderColor: isSelected
-                        ? mapProps.theme.accent
-                        : mapProps.theme.border,
-                    },
+                  testID="close-fullscreen-map-button"
+                  onPress={onClose}
+                  onPressIn={handleClosePressIn}
+                  onPressOut={handleClosePressOut}
+                  style={({ pressed }) => [
+                    styles.closeButton,
+                    { backgroundColor: mapProps.theme.surfaceMuted },
+                    pressed && styles.pressed,
                   ]}
                   accessibilityRole="button"
-                  accessibilityLabel={`Filter peta ${item.label}`}
-                  accessibilityState={{ selected: isSelected }}
+                  accessibilityLabel="Tutup peta"
                 >
-                  <Text
+                  <Ionicons name="close" size={22} color={mapProps.theme.text} />
+                </Pressable>
+              </Animated.View>
+              <Text style={[styles.title, { color: mapProps.theme.text }]}>
+                Peta Komunitas
+              </Text>
+              <View style={styles.headerSpacer} />
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              testID="map-category-filter-scroll"
+              style={styles.filterScroll}
+              contentContainerStyle={styles.filterRow}
+              accessibilityLabel="Filter kategori laporan di peta"
+            >
+              {MAP_CATEGORY_OPTIONS.map((item) => {
+                const isSelected = categoryFilter === item.value;
+                return (
+                  <Pressable
+                    key={item.value}
+                    testID={`map-category-${item.value}`}
+                    onPress={() => onCategoryFilterChange(item.value)}
                     style={[
-                      styles.filterText,
+                      styles.filterChip,
                       {
-                        color: isSelected
-                          ? mapProps.theme.mode === 'dark'
-                            ? mapProps.theme.background
-                            : mapProps.theme.activeGreenText
-                          : mapProps.theme.textSecondary,
+                        backgroundColor: isSelected
+                          ? mapProps.theme.accent
+                          : mapProps.theme.surface,
+                        borderColor: isSelected
+                          ? mapProps.theme.accent
+                          : mapProps.theme.border,
                       },
                     ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Filter peta ${item.label}`}
+                    accessibilityState={{ selected: isSelected }}
                   >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-          <CivicMapSection {...mapProps} />
+                    <Text
+                      style={[
+                        styles.filterText,
+                        {
+                          color: isSelected
+                            ? mapProps.theme.mode === 'dark'
+                              ? mapProps.theme.background
+                              : mapProps.theme.activeGreenText
+                            : mapProps.theme.textSecondary,
+                        },
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <CivicMapSection {...mapProps} />
           </SafeAreaView>
         </Animated.View>
       ) : null}
@@ -186,8 +188,13 @@ const styles = StyleSheet.create({
   headerSpacer: {
     width: 48,
   },
+  filterScroll: {
+    height: 52,
+    flexGrow: 0,
+    flexShrink: 0,
+  },
   filterRow: {
-    minHeight: 52,
+    height: 52,
     alignItems: 'center',
     paddingHorizontal: 12,
     gap: 8,

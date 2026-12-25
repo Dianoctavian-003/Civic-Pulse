@@ -279,6 +279,25 @@ describe('Civic Pulse Integration Tests', () => {
 
     expect(screen.getByText('Civic Pulse')).toBeTruthy();
     expect(screen.getByText('Lapor. Peduli. Bersama.')).toBeTruthy();
+    expect(screen.getByText('Halo, Warga!')).toBeTruthy();
+    expect(screen.queryByText('Laporkan kejadian di jalan dengan mudah di sini!'))
+      .toBeNull();
+    expect(screen.queryByTestId('floating-report-button')).toBeNull();
+    expect(screen.getByTestId('open-local-notifications')).toBeTruthy();
+    expect(screen.getByTestId('theme-toggle-button')).toBeTruthy();
+    expect(
+      StyleSheet.flatten(screen.getByTestId('app-header').props.style)
+        .flexDirection
+    ).toBe('column');
+    expect(
+      StyleSheet.flatten(screen.getByTestId('header-top-row').props.style)
+        .flexDirection
+    ).toBe('row');
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId('header-secondary-actions').props.style
+      ).justifyContent
+    ).toBe('flex-end');
     expect(screen.getByTestId('home-dashboard')).toBeTruthy();
     expect(screen.getByTestId('home-overview')).toBeTruthy();
     expect(screen.getByTestId('local-storage-info')).toHaveTextContent(
@@ -297,6 +316,10 @@ describe('Civic Pulse Integration Tests', () => {
       expect(screen.getByTestId(`home-category-${category}`)).toBeTruthy();
     });
     expect(screen.getByTestId('gps-status-card')).toBeTruthy();
+    expect(screen.getByTestId('home-gps-controls')).toBeTruthy();
+    expect(screen.getAllByTestId('tracking-toggle-button')).toHaveLength(1);
+    expect(screen.getAllByTestId('simulate-nearby-button')).toHaveLength(1);
+    expect(screen.getAllByTestId('reset-data-button')).toHaveLength(1);
     expect(screen.queryByTestId('reports-list')).toBeNull();
     expect(
       screen.getByTestId('open-fullscreen-map-button').props.accessibilityHint
@@ -306,6 +329,12 @@ describe('Civic Pulse Integration Tests', () => {
 
     await openFullscreenMap();
     expect(screen.getByTestId('civic-map-section')).toBeTruthy();
+    const mapFilterStyle = StyleSheet.flatten(
+      screen.getByTestId('map-category-filter-scroll').props.style
+    );
+    expect(mapFilterStyle.height).toBe(52);
+    expect(mapFilterStyle.flexGrow).toBe(0);
+    expect(mapFilterStyle.flexShrink).toBe(0);
     const mapView = screen.getByTestId('civic-map-view');
     expect(mapView.props.accessibilityLabel).toBe('CivicPulse/1.0');
     expect(mapView.props.scrollEnabled).toBe(true);
@@ -337,6 +366,7 @@ describe('Civic Pulse Integration Tests', () => {
 
     await fireEvent.press(screen.getByTestId('close-fullscreen-map-button'));
     await openReportsTab();
+    expect(screen.getByTestId('floating-report-button')).toBeTruthy();
     expect(
       screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
     ).toBeTruthy();

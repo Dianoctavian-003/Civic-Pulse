@@ -21,6 +21,7 @@ import { CivicMapModal } from './src/components/CivicMapModal';
 import type { CivicMapViewport } from './src/components/CivicMapSection';
 import { DocumentVaultModal } from './src/components/DocumentVaultModal';
 import { GeofenceBanner } from './src/components/GeofenceBanner';
+import { HomeGpsControls } from './src/components/HomeGpsControls';
 import { HomeOverview } from './src/components/HomeOverview';
 import { LoadingSkeleton } from './src/components/LoadingSkeleton';
 import { LocalNotificationModal } from './src/components/LocalNotificationModal';
@@ -577,242 +578,21 @@ function CivicPulseScreen() {
           onViewAllReports={handleViewAllReports}
           onOpenMap={handleOpenMapModal}
           onOpenReport={handleOpenReportDetails}
-        />
-
-        <View testID="toolbar-row" style={styles.toolbarRow}>
-          <Pressable
-            testID="tracking-toggle-button"
-            onPress={handleToggleTracking}
-            style={({ pressed }) => [
-              styles.toolbarButton,
-              {
-                backgroundColor: isTracking
-                  ? theme.activeGreen
-                  : theme.inactiveButtonBg,
-                borderColor: isTracking
-                  ? theme.activeGreenBorder
-                  : theme.inactiveButtonBorder,
-              },
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              isTracking ? 'Hentikan pelacakan GPS' : 'Aktifkan pelacakan GPS'
-            }
-            accessibilityState={{ selected: isTracking }}
-          >
-            <Ionicons
-              name={isTracking ? 'pause-circle' : 'navigate'}
-              size={16}
-              color={
-                isTracking ? theme.activeGreenText : theme.inactiveButtonText
-              }
-            />
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-              ellipsizeMode="tail"
-              style={[
-                styles.toolbarButtonText,
-                {
-                  color: isTracking
-                    ? theme.activeGreenText
-                    : theme.inactiveButtonText,
-                },
-              ]}
-            >
-              {isTracking ? 'Hentikan GPS' : 'Lacak GPS'}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            testID="simulate-nearby-button"
-            onPress={handleSimulateNearby}
-            style={({ pressed }) => [
-              styles.toolbarButton,
-              {
-                backgroundColor: isSimulated
-                  ? theme.activeGreen
-                  : theme.inactiveButtonBg,
-                borderColor: isSimulated
-                  ? theme.activeGreenBorder
-                  : theme.inactiveButtonBorder,
-              },
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Simulasi laporan di sekitar lokasi"
-            accessibilityState={{ selected: isSimulated }}
-          >
-            <Ionicons
-              name="locate-outline"
-              size={15}
-              color={
-                isSimulated ? theme.activeGreenText : theme.inactiveButtonText
-              }
-            />
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-              ellipsizeMode="tail"
-              style={[
-                styles.toolbarButtonText,
-                {
-                  color: isSimulated
-                    ? theme.activeGreenText
-                    : theme.inactiveButtonText,
-                },
-              ]}
-            >
-              Simulasi Sekitar
-            </Text>
-          </Pressable>
-
-          <Pressable
-            testID="reset-data-button"
-            onPress={handleReset}
-            style={({ pressed }) => [
-              styles.toolbarButton,
-              {
-                backgroundColor: isResetActive
-                  ? theme.activeGreen
-                  : theme.inactiveButtonBg,
-                borderColor: isResetActive
-                  ? theme.activeGreenBorder
-                  : theme.inactiveButtonBorder,
-              },
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Reset data ke awal"
-            accessibilityHint="Mengembalikan data contoh tanpa menghapus laporan buatan Anda."
-            accessibilityState={{ selected: isResetActive }}
-          >
-            <Ionicons
-              name="refresh"
-              size={15}
-              color={
-                isResetActive
-                  ? theme.activeGreenText
-                  : theme.inactiveButtonText
-              }
-            />
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-              ellipsizeMode="tail"
-              style={[
-                styles.toolbarButtonText,
-                {
-                  color: isResetActive
-                    ? theme.activeGreenText
-                    : theme.inactiveButtonText,
-                },
-              ]}
-            >
-              Reset
-            </Text>
-          </Pressable>
-        </View>
-
-        {resetMessage ? (
-          <View
-            testID="reset-feedback-banner"
-            style={[
-              styles.infoBanner,
-              {
-                backgroundColor: theme.safeBg,
-                borderColor: theme.safeBorder,
-              },
-            ]}
-          >
-            <Ionicons name="checkmark-circle" size={16} color={theme.accent} />
-            <Text style={[styles.infoText, { color: theme.safeText }]}>
-              {resetMessage}
-            </Text>
-          </View>
-        ) : null}
-
-        <View
-          testID="gps-status-card"
-          style={[
-            styles.gpsStatusCard,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-            },
-          ]}
         >
-          <View style={styles.gpsStatusHeader}>
-            <View style={styles.gpsStatusIndicatorRow}>
-              <View
-                style={[
-                  styles.gpsDot,
-                  {
-                    backgroundColor: isSimulated
-                      ? theme.warningBorder
-                      : isTracking
-                        ? theme.activeGreen
-                        : theme.statusInactiveDot,
-                  },
-                ]}
-              />
-              <Text
-                testID="gps-status-text"
-                style={[styles.gpsStatusTitle, { color: theme.text }]}
-              >
-                {isTracking ? 'GPS aktif' : 'GPS nonaktif'}
-              </Text>
-            </View>
-
-            {isSimulated ? (
-              <View
-                testID="simulation-badge"
-                style={[
-                  styles.simulationBadge,
-                  {
-                    backgroundColor: theme.warningBg,
-                    borderColor: theme.warningBorder,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.simulationBadgeText,
-                    { color: theme.warningText },
-                  ]}
-                >
-                  Mode Simulasi
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          <Text
-            testID="gps-coordinates-text"
-            style={[styles.gpsMetaText, { color: theme.textSecondary }]}
-          >
-            Koordinat:{' '}
-            {userCoords
-              ? `${userCoords.latitude.toFixed(5)}, ${userCoords.longitude.toFixed(5)}`
-              : 'Belum tersedia'}
-          </Text>
-          <Text
-            testID="gps-last-updated-text"
-            style={[styles.gpsMetaText, { color: theme.textMuted }]}
-          >
-            Update terakhir: {formatLastUpdated(userLocation?.timestamp)}
-          </Text>
-          <Text
-            testID="permission-status-label"
-            style={[styles.gpsMetaText, { color: theme.textMuted }]}
-          >
-            Izin GPS: {permissionState}
-          </Text>
-        </View>
+          <HomeGpsControls
+            theme={theme}
+            isTracking={isTracking}
+            isSimulated={isSimulated}
+            isResetActive={isResetActive}
+            resetMessage={resetMessage}
+            userCoords={userCoords}
+            permissionState={permissionState}
+            lastUpdated={formatLastUpdated(userLocation?.timestamp)}
+            onToggleTracking={handleToggleTracking}
+            onSimulateNearby={handleSimulateNearby}
+            onReset={handleReset}
+          />
+        </HomeOverview>
 
         {locationError ? (
           <View
@@ -982,6 +762,7 @@ function CivicPulseScreen() {
     >
       <StatusBar style={theme.statusBarStyle} />
       <View
+        testID="app-header"
         style={[
           styles.header,
           {
@@ -991,71 +772,38 @@ function CivicPulseScreen() {
           isLandscape && styles.headerLandscape,
         ]}
       >
-        <View style={styles.headerTextGroup}>
-          <View
-            style={[styles.headerLogo, { backgroundColor: theme.accentSoft }]}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Ionicons name="pulse-outline" size={20} color={theme.accentText} />
+        <View testID="header-top-row" style={styles.headerTopRow}>
+          <View style={styles.headerTextGroup}>
+            <View
+              style={[styles.headerLogo, { backgroundColor: theme.accentSoft }]}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <Ionicons
+                name="pulse-outline"
+                size={20}
+                color={theme.accentText}
+              />
+            </View>
+            <View style={styles.headerTitleGroup}>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={[styles.appTitle, { color: theme.text }]}
+              >
+                Civic Pulse
+              </Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={[styles.appSubtitle, { color: theme.textMuted }]}
+              >
+                Lapor. Peduli. Bersama.
+              </Text>
+            </View>
           </View>
-          <View style={styles.headerTitleGroup}>
-            <Text style={[styles.appTitle, { color: theme.text }]}>
-              Civic Pulse
-            </Text>
-            <Text style={[styles.appSubtitle, { color: theme.textMuted }]}>
-              Lapor. Peduli. Bersama.
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.headerActions}>
-          <Pressable
-            testID="open-local-notifications"
-            onPress={handleOpenNotifications}
-            style={({ pressed }) => [
-              styles.themeToggleButton,
-              {
-                backgroundColor: theme.surfaceMuted,
-                borderColor: theme.border,
-              },
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Buka peringatan lokal"
-          >
-            <Ionicons
-              name="notifications-outline"
-              size={18}
-              color={theme.text}
-            />
-          </Pressable>
-
-          <Pressable
-            testID="theme-toggle-button"
-            onPress={handleToggleTheme}
-            style={({ pressed }) => [
-              styles.themeToggleButton,
-              {
-                backgroundColor: theme.surfaceMuted,
-                borderColor: theme.border,
-              },
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              theme.mode === 'dark'
-                ? 'Ganti ke mode terang'
-                : 'Ganti ke mode gelap'
-            }
-            accessibilityState={{ selected: theme.mode === 'dark' }}
-          >
-            <Ionicons
-              name={theme.mode === 'dark' ? 'moon' : 'sunny'}
-              size={18}
-              color={theme.mode === 'dark' ? theme.warningBorder : theme.text}
-            />
-          </Pressable>
 
           <Pressable
             testID="emergency-mode-button"
@@ -1086,6 +834,9 @@ function CivicPulseScreen() {
               color={isEmergencyMode ? theme.dangerSolidText : theme.dangerText}
             />
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
               style={[
                 styles.emergencyButtonText,
                 {
@@ -1097,6 +848,57 @@ function CivicPulseScreen() {
             >
               {isEmergencyMode ? 'Darurat Aktif' : 'Mode Darurat'}
             </Text>
+          </Pressable>
+        </View>
+
+        <View
+          testID="header-secondary-actions"
+          style={styles.headerSecondaryActions}
+        >
+          <Pressable
+            testID="open-local-notifications"
+            onPress={handleOpenNotifications}
+            style={({ pressed }) => [
+              styles.themeToggleButton,
+              {
+                backgroundColor: theme.surfaceMuted,
+                borderColor: theme.border,
+              },
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Buka peringatan lokal"
+          >
+            <Ionicons
+              name="notifications-outline"
+              size={18}
+              color={theme.text}
+            />
+          </Pressable>
+          <Pressable
+            testID="theme-toggle-button"
+            onPress={handleToggleTheme}
+            style={({ pressed }) => [
+              styles.themeToggleButton,
+              {
+                backgroundColor: theme.surfaceMuted,
+                borderColor: theme.border,
+              },
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              theme.mode === 'dark'
+                ? 'Ganti ke mode terang'
+                : 'Ganti ke mode gelap'
+            }
+            accessibilityState={{ selected: theme.mode === 'dark' }}
+          >
+            <Ionicons
+              name={theme.mode === 'dark' ? 'moon' : 'sunny'}
+              size={18}
+              color={theme.mode === 'dark' ? theme.warningBorder : theme.text}
+            />
           </Pressable>
         </View>
       </View>
@@ -1154,21 +956,23 @@ function CivicPulseScreen() {
         onSelectTab={handleSelectTab}
         theme={theme}
       />
-      <Pressable
-        testID="floating-report-button"
-        onPress={() => handleOpenReportModal()}
-        style={({ pressed }) => [
-          styles.floatingReportButton,
-          { backgroundColor: theme.accent },
-          pressed && styles.pressed,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel="Buat laporan baru"
-        accessibilityHint="Membuka kamera dan meminta izin saat diperlukan."
-      >
-        <Ionicons name="add" size={22} color="#FFFFFF" />
-        <Text style={styles.floatingReportText}>+ Lapor</Text>
-      </Pressable>
+      {activeTab !== 'home' ? (
+        <Pressable
+          testID="floating-report-button"
+          onPress={() => handleOpenReportModal()}
+          style={({ pressed }) => [
+            styles.floatingReportButton,
+            { backgroundColor: theme.accent },
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Buat laporan baru"
+          accessibilityHint="Membuka kamera dan meminta izin saat diperlukan."
+        >
+          <Ionicons name="add" size={22} color="#FFFFFF" />
+          <Text style={styles.floatingReportText}>+ Lapor</Text>
+        </Pressable>
+      ) : null}
       <ReportCreationModal
         visible={isReportModalVisible}
         theme={theme}
@@ -1332,19 +1136,30 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'column',
+    alignItems: 'stretch',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderBottomWidth: 1,
-    gap: 10,
+    gap: 4,
   },
   headerTextGroup: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  headerSecondaryActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
   },
   headerLogo: {
     width: 40,
@@ -1355,11 +1170,7 @@ const styles = StyleSheet.create({
   },
   headerTitleGroup: {
     flex: 1,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    minWidth: 0,
   },
   appTitle: {
     fontSize: 20,
@@ -1409,51 +1220,6 @@ const styles = StyleSheet.create({
   },
   reportListHeader: {
     paddingTop: 10,
-  },
-  toolbarRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  reportActionsRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    marginTop: 8,
-    gap: 8,
-  },
-  reportActionButton: {
-    flex: 1,
-    flexDirection: 'row',
-    minHeight: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    gap: 6,
-  },
-  reportActionText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  toolbarButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    paddingHorizontal: 6,
-    minHeight: 44,
-    minWidth: 44,
-    borderRadius: 10,
-    gap: 4,
-  },
-  toolbarButtonText: {
-    flexShrink: 1,
-    fontSize: 12,
-    fontWeight: '700',
   },
   connectivityRow: {
     flexDirection: 'row',
@@ -1537,64 +1303,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
-  },
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 16,
-    marginTop: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    gap: 8,
-  },
-  infoText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  gpsStatusCard: {
-    marginHorizontal: 16,
-    marginTop: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 3,
-  },
-  gpsStatusHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  gpsStatusIndicatorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  gpsDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  gpsStatusTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  simulationBadge: {
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  simulationBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  gpsMetaText: {
-    fontSize: 11,
   },
   errorBanner: {
     flexDirection: 'row',

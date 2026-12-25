@@ -3,6 +3,7 @@ import React, { useCallback, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { HOME_CATEGORY_OPTIONS } from '../data/reportCategories';
 import type { ThemeColors } from '../theme/colors';
+import type { ReactNode } from 'react';
 import type {
   AdaptiveTrackingConfig,
   Coordinates,
@@ -20,22 +21,12 @@ interface HomeOverviewProps {
   trackingConfig: AdaptiveTrackingConfig;
   isTracking: boolean;
   isMapModalVisible: boolean;
+  children?: ReactNode;
   onCreateReport: (category: ReportCategory) => void;
   onViewAllReports: () => void;
   onOpenMap: () => void;
   onOpenReport: (reportId: string) => void;
 }
-
-const GRADIENT_COLORS = [
-  '#1D4ED8',
-  '#1E53D6',
-  '#2058D4',
-  '#225DD2',
-  '#2462D0',
-  '#2667CE',
-  '#286CCC',
-  '#2A71CA',
-];
 
 export const HomeOverview = React.memo(function HomeOverview({
   theme,
@@ -45,6 +36,7 @@ export const HomeOverview = React.memo(function HomeOverview({
   trackingConfig,
   isTracking,
   isMapModalVisible,
+  children,
   onCreateReport,
   onViewAllReports,
   onOpenMap,
@@ -64,52 +56,14 @@ export const HomeOverview = React.memo(function HomeOverview({
   return (
     <View testID="home-overview" style={styles.container}>
       <View style={styles.greeting}>
-        <Text style={[styles.greetingTitle, { color: theme.text }]}>Halo!</Text>
+        <Text style={[styles.greetingTitle, { color: theme.text }]}>
+          Halo, Warga!
+        </Text>
         <Text style={[styles.greetingSubtitle, { color: theme.textSecondary }]}>
           Bersama, kita jaga lingkungan sekitar.
         </Text>
       </View>
-
-      <Pressable
-        testID="home-report-banner"
-        onPress={() => onCreateReport('road_damage')}
-        style={({ pressed }) => [
-          styles.heroBanner,
-          pressed && styles.pressed,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel="Laporkan kejadian di jalan dengan mudah di sini"
-        accessibilityHint="Membuka kamera untuk membuat laporan"
-      >
-        <View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.gradientRow]}
-        >
-          {GRADIENT_COLORS.map((color) => (
-            <View
-              key={color}
-              style={[styles.gradientStop, { backgroundColor: color }]}
-            />
-          ))}
-          <View style={styles.heroCircleLarge} />
-          <View style={styles.heroCircleSmall} />
-        </View>
-        <View style={styles.heroContent}>
-          <View style={styles.heroTextBlock}>
-            <Text style={styles.heroEyebrow}>CIVIC PULSE</Text>
-            <Text style={styles.heroTitle}>
-              Laporkan kejadian di jalan dengan mudah di sini!
-            </Text>
-            <View style={styles.heroAction}>
-              <Text style={styles.heroActionText}>Buat laporan</Text>
-              <Ionicons name="arrow-forward" size={16} color="#1D4ED8" />
-            </View>
-          </View>
-          <View style={styles.heroIcon}>
-            <Ionicons name="megaphone-outline" size={34} color="#FFFFFF" />
-          </View>
-        </View>
-      </Pressable>
+      {children}
 
       <View style={styles.sectionHeading}>
         <Text style={[styles.sectionTitle, { color: theme.text }]}>
@@ -328,86 +282,6 @@ const styles = StyleSheet.create({
   greetingSubtitle: {
     marginTop: 2,
     fontSize: 13,
-  },
-  heroBanner: {
-    minHeight: 144,
-    marginHorizontal: 16,
-    overflow: 'hidden',
-    borderRadius: 20,
-  },
-  gradientRow: {
-    flexDirection: 'row',
-  },
-  gradientStop: {
-    flex: 1,
-  },
-  heroCircleLarge: {
-    position: 'absolute',
-    width: 140,
-    height: 140,
-    top: -56,
-    right: -24,
-    borderRadius: 70,
-    backgroundColor: 'rgba(147, 197, 253, 0.18)',
-  },
-  heroCircleSmall: {
-    position: 'absolute',
-    width: 82,
-    height: 82,
-    bottom: -42,
-    right: 68,
-    borderRadius: 41,
-    backgroundColor: 'rgba(191, 219, 254, 0.14)',
-  },
-  heroContent: {
-    flex: 1,
-    minHeight: 144,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    gap: 12,
-  },
-  heroTextBlock: {
-    flex: 1,
-    gap: 7,
-  },
-  heroEyebrow: {
-    color: '#DBEAFE',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  heroTitle: {
-    maxWidth: 270,
-    color: '#FFFFFF',
-    fontSize: 17,
-    lineHeight: 23,
-    fontWeight: '800',
-  },
-  heroAction: {
-    minHeight: 44,
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 13,
-    borderRadius: 999,
-    backgroundColor: '#FFFFFF',
-    gap: 8,
-  },
-  heroActionText: {
-    color: '#1D4ED8',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  heroIcon: {
-    width: 52,
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.16)',
   },
   sectionHeading: {
     minHeight: 44,
