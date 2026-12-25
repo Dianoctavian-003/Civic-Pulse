@@ -51,6 +51,12 @@ jest.mock('../src/services/documentVault', () => ({
   deleteVaultPhoto: (...args: unknown[]) => mockDeleteVaultPhoto(...args),
 }));
 
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn().mockResolvedValue(null),
+  setItemAsync: jest.fn().mockResolvedValue(undefined),
+  deleteItemAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
 import {
   act,
   fireEvent,
@@ -61,6 +67,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import * as Location from 'expo-location';
+import * as SecureStore from 'expo-secure-store';
 import React from 'react';
 import * as ReactNative from 'react-native';
 import { StyleSheet } from 'react-native';
@@ -248,6 +255,9 @@ describe('Civic Pulse Integration Tests', () => {
     mockDeleteVaultPhoto.mockReset().mockResolvedValue(undefined);
     mockWebViewOnMessage = null;
     resetStore();
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+    jest.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined);
+    jest.mocked(SecureStore.deleteItemAsync).mockResolvedValue(undefined);
     jest.mocked(NetInfo.fetch).mockResolvedValue({
       type: 'unknown',
       isConnected: true,
@@ -344,12 +354,73 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.getByTestId('document-vault-modal')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('bottom-tab-profile'));
-    expect(screen.getByTestId('tab-placeholder-profile')).toBeTruthy();
+    expect(screen.getByTestId('profile-screen')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByTestId('profile-identity-loading')).toBeNull()
+    );
 
     await fireEvent.press(screen.getByTestId('floating-report-button'));
     await waitFor(() =>
       expect(screen.getByTestId('report-creation-modal')).toBeTruthy()
     );
+  });
+
+  it('lets profile users manage SecureStore identity and choose a persisted theme', async () => {
+    await render(<App />);
+    await fireEvent.press(screen.getByTestId('bottom-tab-profile'));
+    await waitFor(() =>
+      expect(screen.queryByTestId('profile-identity-loading')).toBeNull()
+    );
+
+    expect(screen.getByTestId('profile-app-version')).toHaveTextContent(
+      'Versi aplikasi 1.0.0'
+    );
+    expect(screen.getByText(/tidak dienkripsi/)).toBeTruthy();
+    expect(screen.getByTestId('profile-theme-system').props.accessibilityState)
+      .toEqual({ selected: true });
+
+    await fireEvent.press(screen.getByTestId('edit-profile-identity-button'));
+    await fireEvent.changeText(screen.getByTestId('profile-name-input'), 'Sari Warga');
+    await fireEvent.changeText(screen.getByTestId('profile-phone-input'), '+62 812 3456 7890');
+    await fireEvent.press(screen.getByTestId('save-profile-identity-button'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('profile-identity-name')).toHaveTextContent(
+        'Sari Warga'
+      )
+    );
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+      expect.any(String),
+      JSON.stringify({ name: 'Sari Warga', phone: '+62 812 3456 7890' })
+    );
+    expect(screen.getByTestId('profile-identity-phone')).toHaveTextContent(
+      '+62 812 3456 7890'
+    );
+
+    let deleteIdentity: (() => void) | undefined;
+    jest.spyOn(ReactNative.Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      const onPress = buttons?.find((button) => button.text === 'Hapus')?.onPress;
+      deleteIdentity = onPress ? () => onPress() : undefined;
+    });
+    await fireEvent.press(screen.getByTestId('delete-profile-identity-button'));
+    await act(async () => {
+      deleteIdentity?.();
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('profile-identity-name')).toHaveTextContent(
+        'Identitas belum ditambahkan'
+      )
+    );
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(expect.any(String));
+
+    await fireEvent.press(screen.getByTestId('profile-theme-dark'));
+    expect(useCivicStore.getState().themePreference).toBe('dark');
+    expect(
+      StyleSheet.flatten(screen.getByTestId('civic-pulse-root').props.style)
+        .backgroundColor
+    ).toBe(DARK_THEME.background);
+    const persistedStore = await AsyncStorage.getItem('civic-pulse-store');
+    expect(JSON.parse(persistedStore!).state.themePreference).toBe('dark');
   });
 
   it('unregisters the WebView message listener on unmount', async () => {
@@ -530,49 +601,64 @@ describe('Civic Pulse Integration Tests', () => {
       uri: report.photoUri,
     });
     expect(
-      StyleSheet.flatten(screen.getByTestId(`report-card-${report.id}`).props.style)
+      StyleSheet.flatten(
+        screen.getByTestId(`report-card-container-${report.id}`).props.style
+      )
         .backgroundColor
     ).toBe(DARK_THEME.surface);
     expect(StyleSheet.flatten(screen.getByText(report.title).props.style).color)
       .toBe(DARK_THEME.text);
   });
 
-  it('changes a user report status and shows its resolved badge and map marker state', async () => {
+  it('opens report details and persists category, description, and status edits', async () => {
     const report = createUserReport('user-report-status-ui');
     useCivicStore.getState().addReport(report);
     await render(<App />);
     await openReportsTab();
 
-    const statusButton = screen.getByTestId(
-      `report-status-action-${report.id}`
+    await fireEvent.press(screen.getByTestId(`report-card-${report.id}`));
+    expect(screen.getByTestId('report-detail-modal')).toBeTruthy();
+    expect(screen.getByTestId('report-detail-title')).toHaveTextContent(
+      report.title
     );
-    expect(statusButton.props.accessibilityLabel).toContain('Menunggu');
-    expect(
-      StyleSheet.flatten(statusButton.props.style).minHeight
-    ).toBeGreaterThanOrEqual(44);
+    expect(screen.getByTestId('report-detail-photo-placeholder')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('edit-user-report-button'));
 
-    await fireEvent.press(statusButton);
-    expect(screen.getByTestId(`report-status-option-${report.id}-resolved`)).toBeTruthy();
-    await fireEvent.press(
-      screen.getByTestId(`report-status-option-${report.id}-resolved`)
+    await fireEvent.changeText(screen.getByTestId('edit-report-description'), '   ');
+    await fireEvent.press(screen.getByTestId('save-edit-report-button'));
+    expect(screen.getByTestId('edit-report-error')).toHaveTextContent(
+      'Deskripsi wajib diisi.'
     );
 
-    expect(
-      useCivicStore
-        .getState()
-        .userReports.find((item) => item.id === report.id)?.status
-    ).toBe('resolved');
-    expect(
-      screen.getByTestId(`report-status-action-${report.id}`)
-    ).toHaveTextContent(/Teratasi/);
+    await fireEvent.press(screen.getByTestId('edit-category-flooding'));
+    await fireEvent.changeText(
+      screen.getByTestId('edit-report-description'),
+      'Genangan menutupi akses jalan.'
+    );
+    await fireEvent.press(screen.getByTestId('edit-status-resolved'));
+    await fireEvent.press(screen.getByTestId('save-edit-report-button'));
+
+    expect(useCivicStore.getState().userReports[0]).toMatchObject({
+      category: 'flooding',
+      description: 'Genangan menutupi akses jalan.',
+      status: 'resolved',
+    });
+    expect(screen.getByTestId('report-detail-title')).toHaveTextContent(
+      report.title
+    );
 
     const persistedStore = await AsyncStorage.getItem('civic-pulse-store');
     expect(
       JSON.parse(persistedStore!).state.userReports.find(
         (item: CivicReport) => item.id === report.id
-      )?.status
-    ).toBe('resolved');
+      )
+    ).toMatchObject({
+      category: 'flooding',
+      description: 'Genangan menutupi akses jalan.',
+      status: 'resolved',
+    });
 
+    await fireEvent.press(screen.getByTestId('close-report-detail-button'));
     await fireEvent.press(screen.getByTestId('bottom-tab-home'));
     await openFullscreenMap();
     await waitFor(() => {
@@ -583,6 +669,16 @@ describe('Civic Pulse Integration Tests', () => {
         )
       ).toBe(true);
     });
+  });
+
+  it('keeps sample reports read-only and explains the restriction', async () => {
+    await render(<App />);
+    await openReportsTab();
+    await fireEvent.press(screen.getByTestId('report-card-rep-001'));
+
+    expect(screen.getByTestId('read-only-report-notice')).toBeTruthy();
+    expect(screen.queryByTestId('edit-user-report-button')).toBeNull();
+    expect(screen.queryByTestId('delete-user-report-button')).toBeNull();
   });
 
   it('deletes only after confirmation and removes the linked photo and map marker', async () => {
@@ -597,14 +693,12 @@ describe('Civic Pulse Integration Tests', () => {
     expect(
       useCivicStore.getState().reports.some((item) => item.id === report.id)
     ).toBe(true);
-    const deleteButton = screen.getByTestId(
-      `delete-user-report-${report.id}`
-    );
-    expect(deleteButton.props.accessibilityLabel).toContain(report.title);
-    expect(StyleSheet.flatten(deleteButton.props.style)).toMatchObject({
-      minWidth: 44,
-      minHeight: 44,
-    });
+    await fireEvent.press(screen.getByTestId(`report-card-${report.id}`));
+    const deleteButton = screen.getByTestId('delete-user-report-button');
+    expect(deleteButton.props.accessibilityLabel).toBe('Hapus laporan');
+    expect(
+      StyleSheet.flatten(deleteButton.props.style).minHeight
+    ).toBeGreaterThanOrEqual(44);
 
     let confirmDeletion: (() => void) | undefined;
     const alertSpy = jest
@@ -680,6 +774,7 @@ describe('Civic Pulse Integration Tests', () => {
     );
     await render(<App />);
     await openReportsTab();
+    await fireEvent.press(screen.getByTestId(`report-card-${report.id}`));
 
     let confirmDeletion: (() => void) | undefined;
     const alerts: string[] = [];
@@ -696,9 +791,7 @@ describe('Civic Pulse Integration Tests', () => {
         }
       });
 
-    await fireEvent.press(
-      screen.getByTestId(`delete-user-report-${report.id}`)
-    );
+    await fireEvent.press(screen.getByTestId('delete-user-report-button'));
     await act(async () => {
       confirmDeletion?.();
     });
@@ -742,10 +835,12 @@ describe('Civic Pulse Integration Tests', () => {
     await fireEvent.press(screen.getByTestId('report-card-rep-002'));
 
     expect(useCivicStore.getState().selectedReportId).toBe('rep-002');
+    expect(screen.getByTestId('report-detail-modal')).toBeTruthy();
     expect(screen.getByTestId('selected-report-banner')).toHaveTextContent(
       /Terpilih: Genangan Banjir Setinggi 35 cm/
     );
 
+    await fireEvent.press(screen.getByTestId('close-report-detail-button'));
     await fireEvent.press(screen.getByTestId('clear-selection-button'));
 
     expect(useCivicStore.getState().selectedReportId).toBeNull();

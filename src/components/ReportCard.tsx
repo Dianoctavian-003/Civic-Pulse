@@ -19,11 +19,8 @@ import { formatDistance } from '../utils/spatial';
 interface ReportCardProps {
   report: ReportWithDistance;
   isSelected: boolean;
-  isUserReport: boolean;
-  onSelect: (reportId: string) => void;
+  onOpenDetails: (reportId: string) => void;
   onUpvote: (reportId: string) => void;
-  onRequestStatusChange: (reportId: string) => void;
-  onDelete: (reportId: string) => void;
   theme: ThemeColors;
 }
 
@@ -66,11 +63,8 @@ function formatReportTime(timestamp: string): string {
 export const ReportCard = React.memo(function ReportCard({
   report,
   isSelected,
-  isUserReport,
-  onSelect,
+  onOpenDetails,
   onUpvote,
-  onRequestStatusChange,
-  onDelete,
   theme,
 }: ReportCardProps) {
   const pressScale = useSharedValue(1);
@@ -81,24 +75,14 @@ export const ReportCard = React.memo(function ReportCard({
   const severityStyle = theme.severityBadges[report.severity];
   const categoryColor = theme.categoryColors[report.category];
 
-  const handleSelect = useCallback(() => {
-    onSelect(report.id);
-  }, [onSelect, report.id]);
+  const handleOpenDetails = useCallback(() => {
+    onOpenDetails(report.id);
+  }, [onOpenDetails, report.id]);
 
   const handleUpvote = useCallback(() => {
     onUpvote(report.id);
   }, [onUpvote, report.id]);
 
-  const handleChangeStatus = useCallback(() => {
-    if (!isUserReport) {
-      return;
-    }
-    onRequestStatusChange(report.id);
-  }, [isUserReport, onRequestStatusChange, report.id]);
-
-  const handleDelete = useCallback(() => {
-    onDelete(report.id);
-  }, [onDelete, report.id]);
   const handlePressIn = useCallback(() => {
     pressScale.value = withTiming(0.985, { duration: 90 });
   }, [pressScale]);
@@ -137,24 +121,30 @@ export const ReportCard = React.memo(function ReportCard({
       entering={FadeInDown.duration(160)}
       style={pressAnimationStyle}
     >
-      <Pressable
-        testID={`report-card-${report.id}`}
-        onPress={handleSelect}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        style={({ pressed }) => [
+      <View
+        testID={`report-card-container-${report.id}`}
+        style={[
           styles.card,
           {
             backgroundColor: isSelected ? theme.surfaceSelected : theme.surface,
             borderColor: isSelected ? theme.accent : theme.border,
           },
-          pressed && styles.pressed,
         ]}
-        accessibilityRole="button"
-        accessibilityLabel={`Pilih laporan ${report.title}`}
-        accessibilityState={{ selected: isSelected }}
       >
-        <View style={styles.cardContent}>
+        <Pressable
+          testID={`report-card-${report.id}`}
+          onPress={handleOpenDetails}
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          style={({ pressed }) => [
+            styles.cardContent,
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={`Buka detail laporan ${report.title}`}
+          accessibilityHint="Menampilkan informasi lengkap laporan."
+          accessibilityState={{ selected: isSelected }}
+        >
           <ReportThumbnail
             reportId={report.id}
             photoUri={report.photoUri}
@@ -189,52 +179,25 @@ export const ReportCard = React.memo(function ReportCard({
                   {SEVERITY_LABELS[report.severity]}
                 </Text>
               </View>
-              {isUserReport ? (
-                <Pressable
-                  testID={`report-status-action-${report.id}`}
-                  onPress={handleChangeStatus}
-                  style={({ pressed }) => [
-                    styles.statusBadge,
-                    {
-                      backgroundColor: statusAppearance.backgroundColor,
-                      borderColor: statusAppearance.borderColor,
-                    },
-                    pressed && styles.pressed,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Ubah status laporan ${report.title}, saat ini ${STATUS_LABELS[report.status]}`}
-                  accessibilityHint="Membuka pilihan status laporan."
-                >
-                  <Text
-                    style={[
-                      styles.statusText,
-                      { color: statusAppearance.color },
-                    ]}
-                  >
-                    {STATUS_LABELS[report.status]}
-                  </Text>
-                </Pressable>
-              ) : (
-                <View
-                  testID={`report-status-badge-${report.id}`}
+              <View
+                testID={`report-status-badge-${report.id}`}
+                style={[
+                  styles.statusBadge,
+                  {
+                    backgroundColor: statusAppearance.backgroundColor,
+                    borderColor: statusAppearance.borderColor,
+                  },
+                ]}
+              >
+                <Text
                   style={[
-                    styles.statusBadge,
-                    {
-                      backgroundColor: statusAppearance.backgroundColor,
-                      borderColor: statusAppearance.borderColor,
-                    },
+                    styles.statusText,
+                    { color: statusAppearance.color },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.statusText,
-                      { color: statusAppearance.color },
-                    ]}
-                  >
-                    {STATUS_LABELS[report.status]}
-                  </Text>
-                </View>
-              )}
+                  {STATUS_LABELS[report.status]}
+                </Text>
+              </View>
             </View>
             <Text style={[styles.title, { color: theme.text }]}>
               {report.title}
@@ -246,7 +209,7 @@ export const ReportCard = React.memo(function ReportCard({
               {report.description}
             </Text>
           </View>
-        </View>
+        </Pressable>
 
         <View style={styles.footerRow}>
           <View style={styles.metaColumn}>
@@ -304,30 +267,8 @@ export const ReportCard = React.memo(function ReportCard({
               {report.upvotes}
             </Text>
           </Pressable>
-          {isUserReport ? (
-            <Pressable
-              testID={`delete-user-report-${report.id}`}
-              onPress={handleDelete}
-              style={({ pressed }) => [
-                styles.deleteButton,
-                {
-                  backgroundColor: theme.dangerBg,
-                  borderColor: theme.dangerBorder,
-                },
-                pressed && styles.pressed,
-              ]}
-              accessibilityLabel={`Hapus laporan ${report.title}`}
-              accessibilityRole="button"
-            >
-              <Ionicons
-                name="trash-outline"
-                size={18}
-                color={theme.dangerText}
-              />
-            </Pressable>
-          ) : null}
         </View>
-      </Pressable>
+      </View>
     </Animated.View>
   );
 });
@@ -495,14 +436,6 @@ const styles = StyleSheet.create({
   upvoteCount: {
     fontSize: 12,
     fontWeight: '700',
-  },
-  deleteButton: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderRadius: 22,
   },
   pressed: {
     opacity: 0.72,

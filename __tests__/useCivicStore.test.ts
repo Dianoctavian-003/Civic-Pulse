@@ -255,6 +255,59 @@ describe('useCivicStore', () => {
     expect(selectSelectedReportId(state)).toBeNull();
   });
 
+  it('updates and persists editable user report fields but rejects demo or invalid edits', async () => {
+    const report = {
+      id: 'user-report-edit',
+      title: 'Lampu jalan mati',
+      description: 'Lampu tidak menyala.',
+      category: 'streetlight_out' as const,
+      severity: 'medium' as const,
+      status: 'pending' as const,
+      coordinate: { latitude: -7.8, longitude: 110.3 },
+      address: '-7.80000, 110.30000',
+      reportedAt: '2026-12-24T06:00:00.000Z',
+      reporterName: 'Pelapor',
+      upvotes: 0,
+    };
+    useCivicStore.getState().addReport(report);
+
+    expect(
+      useCivicStore.getState().updateUserReport(report.id, {
+        category: 'flooding',
+        description: 'Genangan menutupi jalan.',
+        status: 'resolved',
+      })
+    ).toBe(true);
+    expect(
+      useCivicStore.getState().updateUserReport('rep-001', {
+        category: 'flooding',
+        description: 'Tidak boleh mengubah data contoh.',
+        status: 'resolved',
+      })
+    ).toBe(false);
+    expect(
+      useCivicStore.getState().updateUserReport(report.id, {
+        category: 'flooding',
+        description: '   ',
+        status: 'pending',
+      })
+    ).toBe(false);
+
+    expect(
+      selectUserReports(useCivicStore.getState())[0]
+    ).toMatchObject({
+      category: 'flooding',
+      description: 'Genangan menutupi jalan.',
+      status: 'resolved',
+    });
+    const persistedValue = await AsyncStorage.getItem('civic-pulse-store');
+    expect(JSON.parse(persistedValue!).state.userReports[0]).toMatchObject({
+      category: 'flooding',
+      description: 'Genangan menutupi jalan.',
+      status: 'resolved',
+    });
+  });
+
   it('removes only user reports and clears their selection', () => {
     const report = {
       id: 'user-report-delete',

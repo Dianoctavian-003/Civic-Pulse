@@ -25,11 +25,13 @@ import { GeofenceBanner } from './src/components/GeofenceBanner';
 import { LoadingSkeleton } from './src/components/LoadingSkeleton';
 import { ReportCard } from './src/components/ReportCard';
 import { ReportCreationModal } from './src/components/ReportCreationModal';
-import { ReportStatusModal } from './src/components/ReportStatusModal';
+import { ReportDetailModal } from './src/components/ReportDetailModal';
+import { ProfileTab } from './src/components/ProfileTab';
 import { DEFAULT_MAP_CENTER } from './src/data/mockCivicData';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
 import { useCommunityReportFeed } from './src/hooks/useCommunityReportFeed';
 import { deleteVaultPhoto } from './src/services/documentVault';
+import appConfig from './app.json';
 import {
   selectActiveCategoryFilter,
   selectDisasterZones,
@@ -46,12 +48,12 @@ import {
   selectUserReports,
   useCivicStore,
 } from './src/store/useCivicStore';
+import type { UserReportUpdate } from './src/store/useCivicStore';
 import { resolveThemeColors } from './src/theme/colors';
 import {
   CivicReport,
   CommunityReport,
   ReportWithDistance,
-  UserReportStatus,
 } from './src/types/civic';
 import {
   enrichAndSortReportsByDistance,
@@ -97,15 +99,16 @@ function CivicPulseScreen() {
   );
   const selectReport = useCivicStore((state) => state.selectReport);
   const setCategoryFilter = useCivicStore((state) => state.setCategoryFilter);
+  const setThemePreference = useCivicStore(
+    (state) => state.setThemePreference
+  );
   const upvoteReport = useCivicStore((state) => state.upvoteReport);
   const seedSimulatedDataNearUser = useCivicStore(
     (state) => state.seedSimulatedDataNearUser
   );
   const resetDemoData = useCivicStore((state) => state.resetDemoData);
   const addReport = useCivicStore((state) => state.addReport);
-  const updateUserReportStatus = useCivicStore(
-    (state) => state.updateUserReportStatus
-  );
+  const updateUserReport = useCivicStore((state) => state.updateUserReport);
   const removeUserReport = useCivicStore((state) => state.removeUserReport);
   const removeReportPhoto = useCivicStore((state) => state.removeReportPhoto);
   const {
@@ -125,7 +128,7 @@ function CivicPulseScreen() {
   const [isMapModalVisible, setIsMapModalVisible] = useState(false);
   const [mapViewport, setMapViewport] = useState<CivicMapViewport | null>(null);
   const [isReportModalVisible, setIsReportModalVisible] = useState(false);
-  const [statusReportId, setStatusReportId] = useState<string | null>(null);
+  const [detailReportId, setDetailReportId] = useState<string | null>(null);
   const [isVaultModalVisible, setIsVaultModalVisible] = useState(false);
   const [isResetActive, setIsResetActive] = useState(false);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
@@ -244,9 +247,10 @@ function CivicPulseScreen() {
       sortedReports.find((report) => report.id === selectedReportId) ?? null,
     [selectedReportId, sortedReports]
   );
-  const statusReport = useMemo(
-    () => userReports.find((report) => report.id === statusReportId) ?? null,
-    [statusReportId, userReports]
+  const detailReport = useMemo(
+    () =>
+      sortedReports.find((report) => report.id === detailReportId) ?? null,
+    [detailReportId, sortedReports]
   );
 
   const handleToggleTheme = useCallback(() => {
@@ -347,26 +351,23 @@ function CivicPulseScreen() {
     [removeReportPhoto]
   );
 
-  const handleRequestUserReportStatus = useCallback(
+  const handleOpenReportDetails = useCallback(
     (reportId: string) => {
-      if (userReports.some((report) => report.id === reportId)) {
-        setStatusReportId(reportId);
-      }
+      selectReport(reportId);
+      setDetailReportId(reportId);
     },
-    [userReports]
+    [selectReport]
   );
 
-  const handleSelectUserReportStatus = useCallback(
-    (reportId: string, status: UserReportStatus) => {
-      updateUserReportStatus(reportId, status);
-      setStatusReportId(null);
-    },
-    [updateUserReportStatus]
-  );
-
-  const handleCloseStatusModal = useCallback(() => {
-    setStatusReportId(null);
+  const handleCloseReportDetails = useCallback(() => {
+    setDetailReportId(null);
   }, []);
+
+  const handleSaveUserReport = useCallback(
+    (reportId: string, updates: UserReportUpdate) =>
+      updateUserReport(reportId, updates),
+    [updateUserReport]
+  );
 
   const handleConfirmedUserReportDeletion = useCallback(
     async (reportId: string) => {
@@ -375,6 +376,7 @@ function CivicPulseScreen() {
         return;
       }
 
+      setDetailReportId(null);
       removeUserReport(reportId);
       if (!report.photoUri) {
         return;
@@ -427,22 +429,16 @@ function CivicPulseScreen() {
       <ReportCard
         report={item}
         isSelected={item.id === selectedReportId}
-        isUserReport={userReportIds.has(item.id)}
-        onSelect={selectReport}
+        onOpenDetails={handleOpenReportDetails}
         onUpvote={upvoteReport}
-        onRequestStatusChange={handleRequestUserReportStatus}
-        onDelete={handleRequestUserReportDeletion}
         theme={theme}
       />
     ),
     [
-      handleRequestUserReportDeletion,
-      handleRequestUserReportStatus,
-      selectReport,
+      handleOpenReportDetails,
       selectedReportId,
       theme,
       upvoteReport,
-      userReportIds,
     ]
   );
 
@@ -1073,9 +1069,15 @@ function CivicPulseScreen() {
           initialNumToRender={10}
           showsVerticalScrollIndicator={false}
         />
+      ) : activeTab === 'profile' ? (
+        <ProfileTab
+          theme={theme}
+          themePreference={themePreference}
+          version={appConfig.expo.version}
+          onThemePreferenceChange={setThemePreference}
+        />
       ) : (
         <NavigationTabPlaceholder
-          activeTab={activeTab}
           theme={theme}
           onOpenVault={handleOpenVaultModal}
         />
@@ -1113,11 +1115,13 @@ function CivicPulseScreen() {
         onClose={handleCloseVaultModal}
         onPhotoDeleted={handlePhotoDeleted}
       />
-      <ReportStatusModal
-        report={statusReport}
+      <ReportDetailModal
+        report={detailReport}
+        isUserReport={detailReport ? userReportIds.has(detailReport.id) : false}
         theme={theme}
-        onClose={handleCloseStatusModal}
-        onSelectStatus={handleSelectUserReportStatus}
+        onClose={handleCloseReportDetails}
+        onSave={handleSaveUserReport}
+        onRequestDelete={handleRequestUserReportDeletion}
       />
       <CivicMapModal
         visible={isMapModalVisible}
@@ -1139,35 +1143,18 @@ function CivicPulseScreen() {
 }
 
 interface NavigationTabPlaceholderProps {
-  activeTab: Exclude<CivicPulseTab, 'home' | 'reports'>;
   theme: ReturnType<typeof resolveThemeColors>;
   onOpenVault: () => void;
 }
 
 const NavigationTabPlaceholder = React.memo(
   function NavigationTabPlaceholder({
-    activeTab,
     theme,
     onOpenVault,
   }: NavigationTabPlaceholderProps) {
-    const content = {
-      documents: {
-        icon: 'folder-open-outline' as const,
-        title: 'Dokumen',
-        description:
-          'Foto laporan tetap tersimpan di Document Vault pada perangkat ini.',
-      },
-      profile: {
-        icon: 'person-circle-outline' as const,
-        title: 'Profil',
-        description:
-          'Preferensi tema tersedia di bagian atas. Pengaturan profil akan ditata pada tahap berikutnya.',
-      },
-    }[activeTab];
-
     return (
       <View
-        testID={`tab-placeholder-${activeTab}`}
+        testID="tab-placeholder-documents"
         style={styles.tabPlaceholder}
       >
         <View
@@ -1176,9 +1163,9 @@ const NavigationTabPlaceholder = React.memo(
             { backgroundColor: theme.surface, borderColor: theme.border },
           ]}
         >
-          <Ionicons name={content.icon} size={34} color={theme.accent} />
+          <Ionicons name="folder-open-outline" size={34} color={theme.accent} />
           <Text style={[styles.tabPlaceholderTitle, { color: theme.text }]}>
-            {content.title}
+            Dokumen
           </Text>
           <Text
             style={[
@@ -1186,25 +1173,23 @@ const NavigationTabPlaceholder = React.memo(
               { color: theme.textSecondary },
             ]}
           >
-            {content.description}
+            Foto laporan tetap tersimpan di Document Vault pada perangkat ini.
           </Text>
-          {activeTab === 'documents' ? (
-            <Pressable
-              testID="open-vault-from-documents-tab"
-              onPress={onOpenVault}
-              style={({ pressed }) => [
-                styles.tabPlaceholderButton,
-                { backgroundColor: theme.accent },
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Buka Document Vault"
-            >
-              <Text style={styles.tabPlaceholderButtonText}>
-                Buka Document Vault
-              </Text>
-            </Pressable>
-          ) : null}
+          <Pressable
+            testID="open-vault-from-documents-tab"
+            onPress={onOpenVault}
+            style={({ pressed }) => [
+              styles.tabPlaceholderButton,
+              { backgroundColor: theme.accent },
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Buka Document Vault"
+          >
+            <Text style={styles.tabPlaceholderButtonText}>
+              Buka Document Vault
+            </Text>
+          </Pressable>
         </View>
       </View>
     );

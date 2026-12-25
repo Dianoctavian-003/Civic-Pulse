@@ -33,6 +33,8 @@ src/
     ├── CivicMapModal.tsx       # Modal peta layar penuh dengan SafeArea dan kontrol tutup
     ├── CivicMapSection.tsx     # Leaflet di WebView + marker laporan + lingkaran geofence
     ├── ReportCreationModal.tsx # Kamera JIT, formulir laporan, dan watermark yang diraster ke foto
+    ├── ReportDetailModal.tsx  # Detail, edit tervalidasi, dan aksi terbatas pada laporan buatan pengguna
+    ├── ProfileTab.tsx         # Identitas SecureStore, pilihan tema persisten, dan privasi
     ├── DocumentVaultModal.tsx  # Daftar, pratinjau, dan penghapusan foto lokal
     ├── GeofenceBanner.tsx      # Banner status peringatan dini zona rawan bencana
     ├── CategoryFilterBar.tsx   # Filter kategori & pencarian reaktif (RxJS debounceTime + distinctUntilChanged + switchMap)
@@ -44,7 +46,9 @@ src/
 - Tab bawah state-based menyediakan Beranda, Laporan, Dokumen, dan Profil; tombol **+ Lapor** tetap membuka alur kamera yang sudah ada.
 - Beranda memuat pratinjau peta, status GPS, kontrol Lacak/Simulasi/Reset, dan peringatan geofence. Peta layar penuh tetap memulihkan posisi dan zoom selama sesi.
 - Laporan menampilkan kartu dengan thumbnail foto Vault atau placeholder, kategori, status, urgensi, jarak, waktu, dan upvote; pencarian RxJS, filter kategori, dan status koneksi berada pada layar ini.
-- Dokumen dan Profil sedang menunggu tahap implementasi berikutnya. Semua layar memakai token warna tema terang/gelap yang sudah tersedia.
+- Detail laporan menampilkan foto dan seluruh metadata. Hanya laporan buatan pengguna yang dapat diedit (kategori, deskripsi, status) atau dihapus setelah konfirmasi; perubahan dipersistenkan di Zustand, dan foto Vault ikut dibersihkan. Data contoh dan komunitas hanya-baca.
+- Profil mengelola nama/nomor HP melalui SecureStore serta pilihan tema Terang/Gelap/Otomatis yang dipersistenkan. Ringkasan privasi menegaskan foto Vault tidak dienkripsi dan laporan contoh bersifat lokal.
+- Dokumen masih menunggu tahap implementasi berikutnya. Layar baru mengikuti token tema terang/gelap yang sudah tersedia.
 
 ### Fitur Utama Pertemuan 9
 1. **Konfigurasi LBS & Peta (Leaflet, WebView, dan OpenStreetMap)**:
@@ -75,13 +79,13 @@ src/
    - Tombol **Buat Laporan** meminta izin kamera dan lokasi hanya saat alur digunakan, lalu mengambil foto dan menyajikan formulir kategori, deskripsi, lokasi GPS, serta identitas pelapor.
    - Koordinat dan waktu lokal (`lat, lon | dd/MM/yyyy HH:mm:ss`) diraster sebagai teks ke JPEG menggunakan `react-native-view-shot`; watermark berupa piksel gambar, bukan sekadar overlay antarmuka atau metadata EXIF. Hasil raster dapat memiliki resolusi lebih rendah daripada foto sensor.
    - Laporan baru ditambahkan ke Zustand secara imutabel sehingga langsung tersedia sebagai marker peta. Metadata laporan buatan pengguna dipersistenkan di AsyncStorage tanpa nama/nomor pelapor, lalu dipulihkan sebelum marker dan daftar ditampilkan.
-   - Laporan buatan pengguna dapat diubah ke status **Menunggu**, **Ditangani**, atau **Teratasi** melalui kartu laporan. Status tersimpan bersama metadata, laporan Teratasi memiliki lencana hijau dan marker peta berbeda.
-   - Penghapusan laporan meminta konfirmasi; laporan serta foto Vault terkait dihapus. Jika file foto gagal dihapus, laporan tetap dihapus dan aplikasi memberi tahu pengguna bahwa foto perlu dibersihkan manual dari Vault. Laporan contoh bawaan tidak dapat diubah statusnya atau dihapus.
+   - Detail laporan buatan pengguna mengizinkan pembaruan kategori, deskripsi, dan status **Menunggu**, **Ditangani**, atau **Teratasi**. Perubahan tersimpan bersama metadata; laporan Teratasi memiliki lencana hijau dan marker peta berbeda. Data contoh/komunitas tidak menyediakan aksi edit atau hapus.
+   - Penghapusan laporan dari detail meminta konfirmasi; laporan serta foto Vault terkait dihapus. Jika file foto gagal dihapus, laporan tetap dihapus dan aplikasi memberi tahu pengguna bahwa foto perlu dibersihkan manual dari Vault.
    - Tombol **Reset** hanya memulihkan data contoh/zona dan mengakhiri simulasi; laporan buatan pengguna beserta statusnya tetap tersimpan.
 6. **Document Vault & Identitas**:
    - JPEG berwatermark dipindahkan ke `Paths.document/vault` memakai API `File`/`Directory` Expo SDK 58. Folder app-private ini bertahan setelah aplikasi ditutup, tetapi tidak terenkripsi dan dapat terhapus saat aplikasi dihapus.
    - Document Vault menyediakan daftar, pratinjau, dan penghapusan foto. Saat startup, metadata laporan direkonsiliasi dengan isi Vault: foto yang hilang membuat referensi foto dikosongkan, tetapi laporan dan markernya tetap tersedia.
-   - Nama dan nomor HP disimpan menggunakan `expo-secure-store`; foto dan berkas besar tidak disimpan di sana. Identitas hanya digunakan secara lokal dan tidak pernah dikirim ke feed komunitas.
+   - Nama dan nomor HP disimpan menggunakan `expo-secure-store`; Profil memungkinkan identitas disunting atau dihapus. Foto dan berkas besar tidak disimpan di sana. Identitas hanya digunakan secara lokal dan tidak pernah dikirim ke feed komunitas.
    - Izin permanen yang ditolak menampilkan petunjuk dan tombol Pengaturan. Tidak ada izin kamera/mikrofon diminta saat instalasi untuk perekaman video; mikrofon dinonaktifkan.
 7. **Feed komunitas dan mode offline (Pertemuan 11)**:
    - Pencarian memakai RxJS `debounceTime`, `distinctUntilChanged`, dan `switchMap`; pencarian yang sudah usang tidak dapat memperbarui hasil baru, dan subscription dilepas saat komponen ditutup.
@@ -123,8 +127,8 @@ npm test
 
 ## Status Validasi & Distribusi — Pertemuan 14
 
-- Jest: **77/77 unit dan integration test lulus** (`npm test -- --runInBand`).
-- TypeScript: `npx tsc --noEmit` berhasil; lint: `npx expo lint` berhasil.
+- Jest: **81/81 unit dan integration test lulus** (`npm.cmd test -- --runInBand`).
+- TypeScript: `npx.cmd tsc --noEmit` berhasil; lint: `npx.cmd expo lint` berhasil.
 - Expo compatibility: `npx expo install --check` melaporkan seluruh dependency up to date; Expo Doctor lulus **20/20 checks**.
 - Pemindaian penanda API key pada file terlacak tidak menemukan kecocokan. Nilai environment key tidak disimpan di repository.
 - Profiling 16 ms/60 FPS pada perangkat fisik belum dilakukan. Tidak ada angka FPS atau klaim bebas memory leak yang dilaporkan.

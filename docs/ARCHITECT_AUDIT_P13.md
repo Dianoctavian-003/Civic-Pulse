@@ -1,4 +1,4 @@
-# Architect's Audit Checklist — Pertemuan 11–13
+# Architect's Audit Checklist — Pertemuan 11–14
 
 ## Check 1: Error Handling & Permissions
 
@@ -26,6 +26,16 @@
 | Pass | [useCommunityReportFeed.ts](../src/hooks/useCommunityReportFeed.ts) removes the NetInfo listener, clears retry timers, closes the Realtime channel, and clears its in-memory publish queue on unmount. |
 | Pass | [LoadingSkeleton.tsx](../src/components/LoadingSkeleton.tsx) cancels its Reanimated loop on unmount. |
 | Pass | [useLocationTracking.ts](../src/hooks/useLocationTracking.ts) and [CivicMapSection.tsx](../src/components/CivicMapSection.tsx) keep their GPS/WebView lifecycle cleanup. |
+
+## Check 4: Laporan, Identitas & Tema
+
+| Status | Evidence |
+| --- | --- |
+| Pass | [ReportDetailModal.tsx](../src/components/ReportDetailModal.tsx) validates category, non-empty description (up to 500 characters), and user-report status before saving through the persisted [useCivicStore.ts](../src/store/useCivicStore.ts) action. Demo and community reports render as read-only. |
+| Pass | [App.tsx](../App.tsx) confirms user-report deletion, removes its local metadata/marker, then deletes the associated Vault file. File deletion failures are logged and surfaced without restoring a removed report or crashing the UI. |
+| Pass | [ProfileTab.tsx](../src/components/ProfileTab.tsx) loads, saves, and deletes reporter identity through [reporterIdentity.ts](../src/services/reporterIdentity.ts); storage failures are reported in the interface. |
+| Pass | Profile theme choices update the persisted Zustand theme preference; profile and detail surfaces consume the shared light/dark theme tokens. |
+| Pass | Detail edit fields use `KeyboardAvoidingView`; editable actions and selectors have accessible labels and touch targets of at least 44 points. |
 
 ## Profiling results
 

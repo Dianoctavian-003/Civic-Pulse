@@ -198,6 +198,10 @@ export interface CivicState {
     reportId: string,
     status: UserReportStatus
   ) => void;
+  updateUserReport: (
+    reportId: string,
+    updates: UserReportUpdate
+  ) => boolean;
   removeUserReport: (reportId: string) => void;
   removeReportPhoto: (photoUri: string) => void;
   reconcileVaultPhotos: (photoUris: readonly string[]) => void;
@@ -210,6 +214,12 @@ export interface CivicState {
   toggleTheme: (currentMode: ThemeMode) => void;
   setHasHydrated: (hasHydrated: boolean) => void;
   resetDemoData: () => void;
+}
+
+export interface UserReportUpdate {
+  category: ReportCategory;
+  description: string;
+  status: UserReportStatus;
 }
 
 const DEFAULT_TRACKING_CONFIG = computeAdaptiveTrackingProfile(null, false);
@@ -320,6 +330,45 @@ export const useCivicStore = create<CivicState>()(
             userReports: state.userReports.map(updateStatus),
           };
         }),
+
+      updateUserReport: (reportId, updates) => {
+        if (!isRecord(updates) || typeof updates.description !== 'string') {
+          return false;
+        }
+        const description = updates.description.trim();
+        if (
+          INITIAL_REPORT_IDS.has(reportId) ||
+          !isOneOf(updates.category, REPORT_CATEGORIES) ||
+          !isOneOf(updates.status, USER_REPORT_STATUSES) ||
+          !description ||
+          description.length > 500
+        ) {
+          return false;
+        }
+
+        let updated = false;
+        set((state) => {
+          if (!state.userReports.some((report) => report.id === reportId)) {
+            return state;
+          }
+
+          updated = true;
+          const updateReport = (report: CivicReport) =>
+            report.id === reportId
+              ? {
+                  ...report,
+                  category: updates.category,
+                  description,
+                  status: updates.status,
+                }
+              : report;
+          return {
+            reports: state.reports.map(updateReport),
+            userReports: state.userReports.map(updateReport),
+          };
+        });
+        return updated;
+      },
 
       removeUserReport: (reportId) =>
         set((state) => {

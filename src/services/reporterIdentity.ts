@@ -55,3 +55,7 @@ export async function saveReporterIdentity(
     JSON.stringify({ name, phone })
   );
 }
+
+export async function deleteReporterIdentity(): Promise<void> {
+  await SecureStore.deleteItemAsync(REPORTER_IDENTITY_KEY);
+}
