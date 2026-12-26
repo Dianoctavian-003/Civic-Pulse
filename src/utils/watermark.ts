@@ -1,4 +1,5 @@
 import { Coordinates } from '../types/civic';
+import { normalizeLocationNameLine } from './locationName';
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0');
@@ -33,7 +34,8 @@ export function formatWatermark(
   )}:${pad2(date.getSeconds())}`;
   const locationLines = (locationName ?? '')
     .split(/\r?\n/)
-    .map((line) => line.trim().slice(0, 100))
+    .map(normalizeLocationNameLine)
+    .map((line) => line.slice(0, 100))
     .filter(Boolean)
     .slice(0, 4);
 

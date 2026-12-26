@@ -64,6 +64,7 @@ export const CivicMapModal = React.memo(function CivicMapModal({
       {visible ? (
         <Animated.View entering={FadeIn.duration(180)} style={styles.container}>
           <SafeAreaView
+            testID="civic-map-safe-area"
             edges={['top', 'bottom']}
             style={[
               styles.container,

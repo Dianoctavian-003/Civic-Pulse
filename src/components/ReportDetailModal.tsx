@@ -165,6 +165,7 @@ export const ReportDetailModal = React.memo(function ReportDetailModal({
     >
       {report ? (
         <SafeAreaView
+          testID="report-detail-safe-area"
           edges={['top', 'bottom']}
           style={[styles.container, { backgroundColor: theme.background }]}
         >

@@ -52,6 +52,27 @@ describe('reverse geocoding', () => {
     );
   });
 
+  it('does not duplicate Indonesian place prefixes already in address fields', async () => {
+    const lookupLocationName = createReverseGeocoder(
+      jest.fn().mockResolvedValue(
+        jsonResponse({
+          address: {
+            road: 'Jalan Jalan Durian',
+            city_district: 'Kecamatan Lowokwaru',
+            county: 'Kota/Kabupaten Kabupaten Malang',
+            state: 'Provinsi Jawa Timur',
+          },
+        })
+      ) as jest.MockedFunction<typeof fetch>
+    );
+
+    const result = await lookupLocationName(coordinate);
+
+    expect(result.locationName).toBe(
+      'Jalan Durian\nKecamatan Lowokwaru\nKabupaten Malang\nProvinsi Jawa Timur'
+    );
+  });
+
   it('skips missing address fields and uses a nearby-coordinate cache hit', async () => {
     const fetcher = jest.fn().mockResolvedValue(
       jsonResponse({

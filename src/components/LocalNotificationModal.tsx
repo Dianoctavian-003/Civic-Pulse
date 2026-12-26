@@ -68,6 +68,7 @@ export const LocalNotificationModal = React.memo(
         testID="local-notifications-modal"
       >
         <SafeAreaView
+          testID="local-notifications-safe-area"
           edges={['top', 'bottom']}
           style={[styles.container, { backgroundColor: theme.background }]}
         >

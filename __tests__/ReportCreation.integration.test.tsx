@@ -2,6 +2,11 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
+jest.mock(
+  'react-native-safe-area-context',
+  () => require('react-native-safe-area-context/jest/mock').default
+);
+
 jest.mock('react-native-reanimated', () => {
   const ReactLib = require('react');
   const { View } = require('react-native');
@@ -111,8 +116,9 @@ jest.mock('../src/services/reverseGeocoding', () => ({
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
-import { Linking } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 import { ReportCreationModal } from '../src/components/ReportCreationModal';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useCivicStore } from '../src/store/useCivicStore';
 import { LIGHT_THEME } from '../src/theme/colors';
 import { CivicReport, Coordinates } from '../src/types/civic';
@@ -175,15 +181,24 @@ describe('Report creation integration', () => {
       .mockResolvedValue(currentCoordinates);
 
     await render(
-      <ReportCreationModal
-        visible
-        theme={LIGHT_THEME}
-        refreshCurrentLocation={refreshCurrentLocation}
-        onClose={jest.fn()}
-        onSave={onSave}
-      />
+      <SafeAreaInsetsContext.Provider
+        value={{ top: 28, bottom: 18, left: 0, right: 0 }}
+      >
+        <ReportCreationModal
+          visible
+          theme={LIGHT_THEME}
+          refreshCurrentLocation={refreshCurrentLocation}
+          onClose={jest.fn()}
+          onSave={onSave}
+        />
+      </SafeAreaInsetsContext.Provider>
     );
 
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId('report-creation-safe-area').props.style
+      )
+    ).toMatchObject({ paddingTop: 28, paddingBottom: 18 });
     await waitFor(() =>
       expect(screen.getByTestId('take-report-photo-button')).toBeTruthy()
     );

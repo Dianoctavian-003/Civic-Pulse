@@ -493,6 +493,9 @@ describe('Civic Pulse Integration Tests', () => {
     ).toContain('1 belum dibaca');
     await fireEvent.press(screen.getByTestId('open-local-notifications'));
     expect(screen.getByTestId('local-notifications-modal')).toBeTruthy();
+    expect(
+      screen.getByTestId('local-notifications-safe-area').props.edges
+    ).toMatchObject({ top: 'additive', bottom: 'additive' });
     expect(screen.getByText('Laporan tersimpan')).toBeTruthy();
     expect(screen.getByText('Belum dibaca')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('mark-notifications-read-button'));
@@ -1022,6 +1025,9 @@ describe('Civic Pulse Integration Tests', () => {
 
     await openFullscreenMap();
     const closeButton = screen.getByTestId('close-fullscreen-map-button');
+    expect(
+      screen.getByTestId('civic-map-safe-area').props.edges
+    ).toMatchObject({ top: 'additive', bottom: 'additive' });
     expect(closeButton.props.accessibilityLabel).toBe('Tutup peta');
     expect(StyleSheet.flatten(closeButton.props.style)).toMatchObject({
       width: 48,
@@ -1265,6 +1271,9 @@ describe('Civic Pulse Integration Tests', () => {
 
     await fireEvent.press(screen.getByTestId(`report-card-${report.id}`));
     expect(screen.getByTestId('report-detail-modal')).toBeTruthy();
+    expect(
+      screen.getByTestId('report-detail-safe-area').props.edges
+    ).toMatchObject({ top: 'additive', bottom: 'additive' });
     expect(screen.getByTestId('report-detail-title')).toHaveTextContent(
       report.title
     );

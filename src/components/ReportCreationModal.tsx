@@ -27,6 +27,7 @@ import {
 import ViewShot, {
   type ViewShotRef,
 } from 'react-native-view-shot';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   loadReporterIdentity,
   ReporterIdentity,
@@ -122,6 +123,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
   onSave,
 }: ReportCreationModalProps) {
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const isLandscape = width > height;
   const [, requestCameraPermission, getCameraPermission] =
     useCameraPermissions();
@@ -567,10 +569,18 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-      <Animated.View
-        entering={FadeIn.duration(180)}
-        style={[styles.container, { backgroundColor: theme.background }]}
-      >
+        <Animated.View
+          testID="report-creation-safe-area"
+          entering={FadeIn.duration(180)}
+          style={[
+            styles.container,
+            {
+              backgroundColor: theme.background,
+              paddingTop: insets.top,
+              paddingBottom: insets.bottom,
+            },
+          ]}
+        >
         <View
           style={[
             styles.header,
@@ -1099,7 +1109,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
             </Pressable>
           </ScrollView>
         )}
-      </Animated.View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );

@@ -1,4 +1,5 @@
 import type { Coordinates } from '../types/civic';
+import { formatLocationNamePart } from '../utils/locationName';
 import { calculateHaversineDistanceMeters } from '../utils/spatial';
 
 const NOMINATIM_REVERSE_URL =
@@ -87,7 +88,7 @@ function parseLocationName(payload: unknown): string | null {
     'path',
   ]);
   const locality = road
-    ? `Jalan ${road}`
+    ? formatLocationNamePart(road, 'street')
     : addressPart(address, [
         'village',
         'suburb',
@@ -112,10 +113,14 @@ function parseLocationName(payload: unknown): string | null {
   const province = addressPart(address, ['state', 'province']);
 
   const locationLines = uniqueLines([
-    locality ? (road ? locality : `Desa/Kelurahan ${locality}`) : null,
-    district ? `Kecamatan ${district}` : null,
-    cityOrRegency ? `Kota/Kabupaten ${cityOrRegency}` : null,
-    province ? `Provinsi ${province}` : null,
+    locality
+      ? road
+        ? locality
+        : formatLocationNamePart(locality, 'locality')
+      : null,
+    district ? formatLocationNamePart(district, 'district') : null,
+    cityOrRegency ? formatLocationNamePart(cityOrRegency, 'city') : null,
+    province ? formatLocationNamePart(province, 'province') : null,
   ]);
 
   return locationLines.length > 0 ? locationLines.join('\n') : null;
