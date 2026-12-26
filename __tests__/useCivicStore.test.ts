@@ -511,6 +511,7 @@ describe('useCivicStore', () => {
       status: 'pending' as const,
       coordinate: { latitude: -7.8, longitude: 110.3 },
       address: '-7.80000, 110.30000',
+      locationName: 'Jalan Malioboro\nKecamatan Gondokusuman',
       reportedAt: '2026-12-24T05:00:00.000Z',
       reporterName: 'Nama Rahasia',
       upvotes: 0,
@@ -531,6 +532,7 @@ describe('useCivicStore', () => {
         status: report.status,
         coordinate: report.coordinate,
         address: report.address,
+        locationName: report.locationName,
         reportedAt: report.reportedAt,
         upvotes: 0,
         photoUri: report.photoUri,
@@ -596,6 +598,7 @@ describe('useCivicStore', () => {
         status: 'pending',
         coordinate: { latitude: -7.8, longitude: 110.3 },
         address: '-7.80000, 110.30000',
+        locationName: 'Jalan Malioboro\nKecamatan Gondokusuman',
         reportedAt: '2026-12-24T05:00:00.000Z',
         upvotes: 0,
         photoUri: 'file:///documents/vault/report-photo-missing.jpg',
@@ -649,6 +652,7 @@ describe('useCivicStore', () => {
       id: 'report-photo-missing',
       reporterName: 'Pelapor',
       photoUri: undefined,
+      locationName: 'Jalan Malioboro\nKecamatan Gondokusuman',
     });
     expect(selectUserReports(state)[1]).toMatchObject({
       id: 'report-photo-available',

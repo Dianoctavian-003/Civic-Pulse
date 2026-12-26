@@ -6,7 +6,8 @@ function pad2(value: number): string {
 
 export function formatWatermark(
   coordinates: Coordinates,
-  timestamp: number
+  timestamp: number,
+  locationName?: string | null
 ): string {
   if (
     !Number.isFinite(coordinates.latitude) ||
@@ -30,8 +31,18 @@ export function formatWatermark(
   const timeText = `${pad2(date.getHours())}:${pad2(
     date.getMinutes()
   )}:${pad2(date.getSeconds())}`;
+  const locationLines = (locationName ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim().slice(0, 100))
+    .filter(Boolean)
+    .slice(0, 4);
 
-  return `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(
-    6
-  )} | ${dateText} ${timeText}`;
+  return [
+    `${dateText} ${timeText}`,
+    `GPS: ${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)}`,
+    ...locationLines,
+    ...(locationLines.length > 0
+      ? ['© OpenStreetMap contributors']
+      : []),
+  ].join('\n');
 }

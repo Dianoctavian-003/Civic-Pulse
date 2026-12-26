@@ -72,6 +72,7 @@ export interface CivicReport {
   status: ReportStatus;
   coordinate: Coordinates;
   address: string;
+  locationName?: string;
   reportedAt: string;
   reporterName: string;
   upvotes: number;

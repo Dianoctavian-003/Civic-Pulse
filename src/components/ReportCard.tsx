@@ -227,6 +227,24 @@ export const ReportCard = React.memo(function ReportCard({
             >
               {report.address}
             </Text>
+            {report.locationName ? (
+              <>
+                <Text
+                  testID={`report-location-name-${report.id}`}
+                  style={[styles.locationName, { color: theme.textSecondary }]}
+                  numberOfLines={2}
+                >
+                  {report.locationName.replace(/\n/g, ' · ')}
+                </Text>
+                <Text
+                  testID={`report-location-attribution-${report.id}`}
+                  style={[styles.locationAttribution, { color: theme.textMuted }]}
+                  numberOfLines={1}
+                >
+                  © OpenStreetMap contributors
+                </Text>
+              </>
+            ) : null}
             <Text
               style={[styles.reporter, { color: theme.textMuted }]}
               numberOfLines={1}
@@ -396,6 +414,13 @@ const styles = StyleSheet.create({
   address: {
     fontSize: 11,
     fontWeight: '600',
+  },
+  locationName: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  locationAttribution: {
+    fontSize: 9,
   },
   reporter: {
     fontSize: 11,

@@ -67,9 +67,11 @@
 
 | Status | Evidence |
 | --- | --- |
-| Pass | [ReportCreationModal.tsx](../src/components/ReportCreationModal.tsx) waits for the captured camera image `onLoad`, then allows the ViewShot capture after two animation frames; capture stays JPEG quality 0.92 with `tmpfile` output. |
+| Pass | [ReportCreationModal.tsx](../src/components/ReportCreationModal.tsx) waits for the captured camera image `onLoad` and watermark text layout, then allows the ViewShot capture after two animation frames; capture stays JPEG quality 0.92 with `tmpfile` output. |
 | Pass | [documentVault.ts](../src/services/documentVault.ts) checks captured file existence and rejects results smaller than 32 KB before copying them to Vault. The form displays a clear error and an accessible retake action. |
-| Pass | [documentVault.test.ts](../__tests__/documentVault.test.ts) rejects a 22 KB sample and accepts a normal-sized capture; [ReportCreation.integration.test.tsx](../__tests__/ReportCreation.integration.test.tsx) verifies no report is saved on validation failure and retake is offered. |
+| Pass | [reverseGeocoding.ts](../src/services/reverseGeocoding.ts) performs user-triggered Nominatim lookup with a Civic Pulse User-Agent, a 1.1 s per-process request interval, a 75 m in-memory cache, and a 3 s timeout; offline, empty, and failed results retain the coordinate/time fallback. The UI and watermarked image show OSM attribution. |
+| Pass | [ReportCreation.integration.test.tsx](../__tests__/ReportCreation.integration.test.tsx), [reverseGeocoding.test.ts](../__tests__/reverseGeocoding.test.ts), and [watermark.test.ts](../__tests__/watermark.test.ts) cover loading, capture layout, address/no-address, cache, rate limiting, offline, and timeout behavior. [reportFeed.test.ts](../__tests__/reportFeed.test.ts) verifies location names and photo paths are excluded from Supabase inserts. |
+| Pass | [documentVault.test.ts](../__tests__/documentVault.test.ts) rejects a 22 KB sample and accepts a normal-sized capture; [useCivicStore.test.ts](../__tests__/useCivicStore.test.ts) covers local location-name persistence. |
 
 ## Profiling results
 

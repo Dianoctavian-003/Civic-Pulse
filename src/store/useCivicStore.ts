@@ -118,6 +118,9 @@ function parsePersistedUserReport(value: unknown): PersistedUserReport | null {
     value.coordinate.longitude < -180 ||
     value.coordinate.longitude > 180 ||
     typeof value.address !== 'string' ||
+    (value.locationName !== undefined &&
+      (typeof value.locationName !== 'string' ||
+        value.locationName.length > 512)) ||
     typeof value.reportedAt !== 'string' ||
     !Number.isFinite(Date.parse(value.reportedAt)) ||
     typeof value.upvotes !== 'number' ||
@@ -142,6 +145,9 @@ function parsePersistedUserReport(value: unknown): PersistedUserReport | null {
       longitude: value.coordinate.longitude,
     },
     address: value.address,
+    ...(typeof value.locationName === 'string'
+      ? { locationName: value.locationName }
+      : {}),
     reportedAt: value.reportedAt,
     upvotes: value.upvotes,
     photoUri: value.photoUri,
@@ -691,6 +697,7 @@ export const useCivicStore = create<CivicState>()(
             status,
             coordinate,
             address,
+            locationName,
             reportedAt,
             upvotes,
             photoUri,
@@ -703,6 +710,7 @@ export const useCivicStore = create<CivicState>()(
             status,
             coordinate,
             address,
+            locationName,
             reportedAt,
             upvotes,
             photoUri,

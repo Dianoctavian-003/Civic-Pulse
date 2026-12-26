@@ -1,7 +1,21 @@
 import { formatWatermark } from '../src/utils/watermark';
 
 describe('formatWatermark', () => {
-  it('formats coordinates and local date/time for the image watermark', () => {
+  it('formats local date/time, coordinates, and available location lines', () => {
+    const timestamp = new Date(2025, 3, 9, 7, 5, 3).getTime();
+
+    expect(
+      formatWatermark(
+        { latitude: -7.8123456, longitude: 110.3219876 },
+        timestamp,
+        'Jalan Malioboro\nKecamatan Gondokusuman'
+      )
+    ).toBe(
+      '09/04/2025 07:05:03\nGPS: -7.812346, 110.321988\nJalan Malioboro\nKecamatan Gondokusuman\n© OpenStreetMap contributors'
+    );
+  });
+
+  it('omits unavailable location lines', () => {
     const timestamp = new Date(2025, 3, 9, 7, 5, 3).getTime();
 
     expect(
@@ -9,7 +23,7 @@ describe('formatWatermark', () => {
         { latitude: -7.8123456, longitude: 110.3219876 },
         timestamp
       )
-    ).toBe('-7.812346, 110.321988 | 09/04/2025 07:05:03');
+    ).toBe('09/04/2025 07:05:03\nGPS: -7.812346, 110.321988');
   });
 
   it('rejects out-of-range coordinates and invalid timestamps', () => {

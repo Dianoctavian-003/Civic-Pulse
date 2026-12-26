@@ -31,6 +31,7 @@ const mockGetCameraPermission = jest.fn();
 const mockTakePicture = jest.fn();
 const mockOpenSettings = jest.fn();
 const mockValidateWatermarkedPhotoCapture = jest.fn();
+const mockLookupLocationName = jest.fn();
 
 jest.mock('expo-camera', () => {
   const ReactLib = require('react');
@@ -104,6 +105,10 @@ jest.mock('../src/services/documentVault', () => ({
     .mockResolvedValue('file:///documents/vault/report-created.jpg'),
 }));
 
+jest.mock('../src/services/reverseGeocoding', () => ({
+  lookupLocationName: (...args: unknown[]) => mockLookupLocationName(...args),
+}));
+
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Linking } from 'react-native';
@@ -111,6 +116,7 @@ import { ReportCreationModal } from '../src/components/ReportCreationModal';
 import { useCivicStore } from '../src/store/useCivicStore';
 import { LIGHT_THEME } from '../src/theme/colors';
 import { CivicReport, Coordinates } from '../src/types/civic';
+import type { LocationLookupResult } from '../src/services/reverseGeocoding';
 import {
   saveWatermarkedPhoto,
 } from '../src/services/documentVault';
@@ -126,6 +132,12 @@ describe('Report creation integration', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockValidateWatermarkedPhotoCapture.mockReset();
+    mockLookupLocationName.mockReset().mockResolvedValue({
+      status: 'found',
+      locationName:
+        'Jalan Malioboro\nKecamatan Gondokusuman\nKota/Kabupaten Yogyakarta\nProvinsi Daerah Istimewa Yogyakarta',
+      message: 'Nama lokasi ditemukan dari OpenStreetMap.',
+    } satisfies LocationLookupResult);
     jest.spyOn(Linking, 'openSettings').mockImplementation(mockOpenSettings);
     useCivicStore.setState({
       permissionState: 'undetermined',
@@ -148,6 +160,13 @@ describe('Report creation integration', () => {
   });
 
   it('requests access just in time, stamps the captured photo, and adds a report', async () => {
+    let resolveLocationLookup!: (result: LocationLookupResult) => void;
+    mockLookupLocationName.mockImplementationOnce(
+      () =>
+        new Promise<LocationLookupResult>((resolve) => {
+          resolveLocationLookup = resolve;
+        })
+    );
     const onSave = jest.fn((report: CivicReport) =>
       useCivicStore.getState().addReport(report)
     );
@@ -168,8 +187,32 @@ describe('Report creation integration', () => {
     await waitFor(() =>
       expect(screen.getByTestId('take-report-photo-button')).toBeTruthy()
     );
+    expect(
+      screen.getByTestId('report-location-lookup-message')
+    ).toHaveTextContent('Mencari nama lokasi...');
+    expect(
+      screen.getByTestId('take-report-photo-button').props.accessibilityState
+        .disabled
+    ).toBe(true);
+    await act(async () => {
+      resolveLocationLookup({
+        status: 'found',
+        locationName:
+          'Jalan Malioboro\nKecamatan Gondokusuman\nKota/Kabupaten Yogyakarta\nProvinsi Daerah Istimewa Yogyakarta',
+        message: 'Nama lokasi ditemukan dari OpenStreetMap.',
+      });
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('take-report-photo-button').props.accessibilityState
+          .disabled
+      ).toBe(false)
+    );
     expect(mockRequestCameraPermission).toHaveBeenCalledTimes(1);
     expect(refreshCurrentLocation).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('report-location-attribution')).toHaveTextContent(
+      '© OpenStreetMap contributors'
+    );
 
     await fireEvent.press(screen.getByTestId('take-report-photo-button'));
     const photo = screen.getByTestId('captured-report-photo');
@@ -180,6 +223,12 @@ describe('Report creation integration', () => {
     await act(async () => {
       photo.props.onLoad();
     });
+    expect(
+      screen.getByTestId('save-report-button').props.accessibilityState.disabled
+    ).toBe(true);
+    await act(async () => {
+      screen.getByTestId('watermark-text').props.onLayout();
+    });
     await waitFor(() =>
       expect(
         screen.getByTestId('save-report-button').props.accessibilityState
@@ -188,7 +237,10 @@ describe('Report creation integration', () => {
     );
 
     expect(screen.getByTestId('watermark-overlay')).toHaveTextContent(
-      /-7\.812345, 110\.321987 \|/
+      /GPS: -7\.812345, 110\.321987/
+    );
+    expect(screen.getByTestId('watermark-overlay')).toHaveTextContent(
+      /Jalan Malioboro/
     );
     expect(
       screen.getByTestId('report-form-location')
@@ -242,12 +294,69 @@ describe('Report creation integration', () => {
       coordinate: currentCoordinates,
       reporterName: 'Dian',
       photoUri: 'file:///documents/vault/report-created.jpg',
+      locationName:
+        'Jalan Malioboro\nKecamatan Gondokusuman\nKota/Kabupaten Yogyakarta\nProvinsi Daerah Istimewa Yogyakarta',
     });
     expect(
       useCivicStore.getState().reports.some(
         (report) => report.id === createdReport.id
       )
     ).toBe(true);
+  });
+
+  it('captures a coordinate/time-only watermark when reverse geocoding is offline', async () => {
+    mockLookupLocationName.mockResolvedValueOnce({
+      status: 'offline',
+      locationName: null,
+      message:
+        'Offline atau layanan geocoding gagal dihubungi. Foto tetap memakai tanggal, waktu, dan koordinat.',
+    });
+    const onSave = jest.fn();
+    await render(
+      <ReportCreationModal
+        visible
+        theme={LIGHT_THEME}
+        refreshCurrentLocation={jest.fn().mockResolvedValue(currentCoordinates)}
+        onClose={jest.fn()}
+        onSave={onSave}
+      />
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('take-report-photo-button')).toBeTruthy()
+    );
+    expect(
+      screen.getByTestId('report-location-lookup-message')
+    ).toHaveTextContent(/Offline/);
+    await fireEvent.press(screen.getByTestId('take-report-photo-button'));
+    const photo = screen.getByTestId('captured-report-photo');
+    await act(async () => {
+      photo.props.onLoad();
+    });
+    await act(async () => {
+      screen.getByTestId('watermark-text').props.onLayout();
+    });
+    expect(screen.getByTestId('watermark-overlay')).toHaveTextContent(
+      /GPS: -7\.812345, 110\.321987/
+    );
+    expect(screen.getByTestId('watermark-overlay')).not.toHaveTextContent(
+      'OpenStreetMap'
+    );
+
+    await fireEvent.changeText(
+      screen.getByTestId('report-description-input'),
+      'Trotoar rusak.'
+    );
+    await fireEvent.changeText(screen.getByTestId('reporter-name-input'), 'Dian');
+    await fireEvent.changeText(
+      screen.getByTestId('reporter-phone-input'),
+      '+628123456789'
+    );
+    await fireEvent.press(screen.getByTestId('save-report-button'));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('locationName');
+    expect(captureRef).toHaveBeenCalledTimes(1);
   });
 
   it('rejects an undersized watermarked capture and lets the user retake the photo', async () => {
@@ -279,6 +388,12 @@ describe('Report creation integration', () => {
     expect(captureRef).not.toHaveBeenCalled();
     await act(async () => {
       photo.props.onLoad();
+    });
+    expect(
+      screen.getByTestId('save-report-button').props.accessibilityState.disabled
+    ).toBe(true);
+    await act(async () => {
+      screen.getByTestId('watermark-text').props.onLayout();
     });
     await waitFor(() =>
       expect(

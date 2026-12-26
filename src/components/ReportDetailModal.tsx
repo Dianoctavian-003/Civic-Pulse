@@ -433,6 +433,22 @@ export const ReportDetailModal = React.memo(function ReportDetailModal({
                 ]}
               >
                 <DetailRow label="Lokasi" value={report.address} theme={theme} />
+                {report.locationName ? (
+                  <>
+                    <View testID="report-detail-location-name">
+                      <DetailRow
+                        label="Nama lokasi"
+                        value={report.locationName.replace(/\n/g, ' · ')}
+                        theme={theme}
+                      />
+                    </View>
+                    <DetailRow
+                      label="Sumber lokasi"
+                      value="© OpenStreetMap contributors"
+                      theme={theme}
+                    />
+                  </>
+                ) : null}
                 <DetailRow
                   label="Koordinat"
                   value={`${report.coordinate.latitude.toFixed(5)}, ${report.coordinate.longitude.toFixed(5)}`}

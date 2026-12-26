@@ -62,6 +62,13 @@ jest.mock('../src/services/reportFeed', () => ({
   createConfiguredReportFeed: jest.fn(() => null),
 }));
 
+const mockResolveLocationName = jest.fn();
+
+jest.mock('../src/services/reverseGeocoding', () => ({
+  lookupLocationName: (...args: unknown[]) =>
+    mockResolveLocationName(...args),
+}));
+
 const mockDeleteVaultPhoto = jest.fn().mockResolvedValue(undefined);
 const mockDeleteVaultDocument = jest.fn().mockResolvedValue(undefined);
 const mockImportVaultDocument = jest.fn();
@@ -310,6 +317,12 @@ describe('Civic Pulse Integration Tests', () => {
     } as NetInfoState);
     jest.mocked(NetInfo.addEventListener).mockImplementation(() => jest.fn());
     globalThis.fetch = jest.fn().mockResolvedValue({ ok: true } as Response);
+    mockResolveLocationName.mockReset().mockResolvedValue({
+      status: 'found',
+      locationName:
+        'Jalan Malioboro\nKecamatan Gondokusuman\nKota/Kabupaten Yogyakarta\nProvinsi Daerah Istimewa Yogyakarta',
+      message: 'Nama lokasi ditemukan dari OpenStreetMap.',
+    });
   });
 
   afterEach(() => {
@@ -497,6 +510,44 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.getByTestId('report-selected-category')).toHaveTextContent(
       /Kategori: Tanah Longsor/
     );
+  });
+
+  it('shows local geocoded location on report cards and details', async () => {
+    const locationName =
+      'Jalan Malioboro\nKecamatan Gondokusuman\nKota/Kabupaten Yogyakarta\nProvinsi Daerah Istimewa Yogyakarta';
+    useCivicStore.getState().addReport({
+      id: 'report-location-display',
+      title: 'Jalan Berlubang',
+      description: 'Aspal berlubang di dekat persimpangan.',
+      category: 'road_damage',
+      severity: 'low',
+      status: 'pending',
+      coordinate: { latitude: -7.8, longitude: 110.3 },
+      address: '-7.80000, 110.30000',
+      locationName,
+      reportedAt: '2026-12-24T06:00:00.000Z',
+      reporterName: 'Warga',
+      upvotes: 0,
+    });
+    await render(<App />);
+    await fireEvent.press(screen.getByTestId('bottom-tab-reports'));
+
+    expect(
+      screen.getByTestId('report-location-name-report-location-display')
+    ).toHaveTextContent(/Jalan Malioboro · Kecamatan Gondokusuman/);
+    expect(
+      screen.getByTestId(
+        'report-location-attribution-report-location-display'
+      )
+    ).toHaveTextContent('© OpenStreetMap contributors');
+
+    await fireEvent.press(
+      screen.getByTestId('report-card-report-location-display')
+    );
+    expect(
+      screen.getByTestId('report-detail-location-name')
+    ).toHaveTextContent(/Jalan Malioboro · Kecamatan Gondokusuman/);
+    expect(screen.getByText('Sumber lokasi')).toBeTruthy();
   });
 
   it('records geofence entry and exit transitions in local notifications', async () => {

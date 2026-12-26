@@ -1,4 +1,9 @@
-import { parseCommunityReportRow } from '../src/services/reportFeed';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  createReportFeedService,
+  parseCommunityReportRow,
+} from '../src/services/reportFeed';
+import type { CivicReport } from '../src/types/civic';
 
 describe('parseCommunityReportRow', () => {
   const validRow = {
@@ -44,5 +49,43 @@ describe('parseCommunityReportRow', () => {
     { ...validRow, reported_at: 'not-a-date' },
   ])('rejects invalid feed rows', (row) => {
     expect(parseCommunityReportRow(row)).toBeNull();
+  });
+
+  it('publishes only community metadata, never local location names or photos', async () => {
+    const insert = jest.fn().mockResolvedValue({ error: null });
+    const client = {
+      from: jest.fn().mockReturnValue({ insert }),
+    } as unknown as SupabaseClient;
+    const service = createReportFeedService(client);
+    const report: CivicReport = {
+      id: 'user-report-local-location',
+      title: 'Jalan Berlubang',
+      description: 'Aspal rusak.',
+      category: 'road_damage',
+      severity: 'low',
+      status: 'pending',
+      coordinate: { latitude: -7.8, longitude: 110.3 },
+      address: '-7.80000, 110.30000',
+      locationName: 'Jalan Malioboro\nKecamatan Gondokusuman',
+      reportedAt: '2026-12-24T06:00:00.000Z',
+      reporterName: 'Warga Lokal',
+      upvotes: 0,
+      photoUri: 'file:///documents/vault/private-report.jpg',
+    };
+
+    await service.publishReport(report);
+
+    expect(client.from).toHaveBeenCalledWith('reports');
+    expect(insert).toHaveBeenCalledWith({
+      id: report.id,
+      title: report.title,
+      description: report.description,
+      category: report.category,
+      severity: report.severity,
+      status: report.status,
+      latitude: report.coordinate.latitude,
+      longitude: report.coordinate.longitude,
+      reported_at: report.reportedAt,
+    });
   });
 });

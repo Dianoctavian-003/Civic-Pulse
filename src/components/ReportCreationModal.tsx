@@ -32,6 +32,8 @@ import {
   ReporterIdentity,
   saveReporterIdentity,
 } from '../services/reporterIdentity';
+import { lookupLocationName } from '../services/reverseGeocoding';
+import type { LocationLookupResult } from '../services/reverseGeocoding';
 import { selectLocationError, selectPermissionState, useCivicStore } from '../store/useCivicStore';
 import { ThemeColors } from '../theme/colors';
 import {
@@ -61,6 +63,14 @@ interface AccessIssue {
   canAskAgain: boolean;
   message: string;
 }
+
+type LocationLookupState =
+  | LocationLookupResult
+  | {
+      status: 'searching';
+      locationName: null;
+      message: string;
+    };
 
 const CATEGORY_TITLES: Record<ReportCategory, string> = {
   road_damage: 'Jalan Berlubang',
@@ -129,6 +139,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
   const [isCameraReady, setIsCameraReady] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isImageLoaded, setIsImageLoaded] = useState(false);
+  const [isWatermarkTextReady, setIsWatermarkTextReady] = useState(false);
   const [isIdentityLoading, setIsIdentityLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [screen, setScreen] = useState<'camera' | 'form'>('camera');
@@ -137,6 +148,8 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
   const [identityError, setIdentityError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
+  const [locationLookup, setLocationLookup] =
+    useState<LocationLookupState | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoDimensions, setPhotoDimensions] = useState({
     width: 4,
@@ -202,7 +215,27 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
         }
 
         setCoordinates(currentCoordinates);
+        setLocationLookup({
+          status: 'searching',
+          locationName: null,
+          message: 'Mencari nama lokasi...',
+        });
         setIsCameraReady(false);
+        setIsPreparing(false);
+        const lookupResult = await lookupLocationName(currentCoordinates).catch(
+          (error: unknown): LocationLookupResult => {
+            console.error('Unable to look up the report location.', error);
+            return {
+              status: 'unavailable',
+              locationName: null,
+              message:
+                'Nama lokasi tidak tersedia. Foto tetap memakai tanggal, waktu, dan koordinat.',
+            };
+          }
+        );
+        if (isActive()) {
+          setLocationLookup(lookupResult);
+        }
       } catch {
         if (isActive()) {
           setFlowError(
@@ -229,6 +262,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
     flowActiveRef.current = true;
     setScreen('camera');
     setCoordinates(null);
+    setLocationLookup(null);
     setPhotoUri(null);
     draftPhotoUriRef.current = null;
     setCapturedAt(null);
@@ -236,6 +270,8 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
     setFlowError(null);
     setSaveError(null);
     setIsCameraReady(false);
+    setIsImageLoaded(false);
+    setIsWatermarkTextReady(false);
     void prepareFlowRef.current(() => isActive);
 
     return () => {
@@ -320,7 +356,14 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
   }, []);
 
   const handleTakePhoto = useCallback(async () => {
-    if (!cameraRef.current || !isCameraReady || isCapturing || !coordinates) {
+    if (
+      !cameraRef.current ||
+      !isCameraReady ||
+      isCapturing ||
+      !coordinates ||
+      !locationLookup ||
+      locationLookup.status === 'searching'
+    ) {
       return;
     }
 
@@ -337,20 +380,26 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
       setCapturedAt(timestamp);
       setPhotoDimensions({ width: picture.width, height: picture.height });
       setIsImageLoaded(false);
+      setIsWatermarkTextReady(false);
       setScreen('form');
     } catch {
       setFlowError('Foto gagal diambil. Pastikan kamera siap lalu coba lagi.');
     } finally {
       setIsCapturing(false);
     }
-  }, [coordinates, isCameraReady, isCapturing]);
+  }, [coordinates, isCameraReady, isCapturing, locationLookup]);
 
   const handleImageLoaded = useCallback(() => {
     setIsImageLoaded(true);
   }, []);
 
+  const handleWatermarkTextLayout = useCallback(() => {
+    setIsWatermarkTextReady(true);
+  }, []);
+
   const handleImageError = useCallback(() => {
     setIsImageLoaded(false);
+    setIsWatermarkTextReady(false);
     setSaveError('Foto tidak dapat ditampilkan. Ambil foto kembali.');
   }, []);
 
@@ -359,6 +408,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
     setDraftPhotoUri(null);
     setCapturedAt(null);
     setIsImageLoaded(false);
+    setIsWatermarkTextReady(false);
     setIsCameraReady(false);
     setSaveError(null);
     setScreen('camera');
@@ -389,8 +439,11 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
       !photoUri ||
       !coordinates ||
       !capturedAt ||
+      !locationLookup ||
+      locationLookup.status === 'searching' ||
       !viewShotRef.current ||
-      !isImageLoaded
+      !isImageLoaded ||
+      !isWatermarkTextReady
     ) {
       setSaveError('Pastikan foto dan watermark sudah siap sebelum menyimpan.');
       return;
@@ -443,6 +496,9 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
         status: 'pending',
         coordinate: coordinates,
         address: `${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`,
+        ...(locationLookup.locationName
+          ? { locationName: locationLookup.locationName }
+          : {}),
         reportedAt: capturedAt.toISOString(),
         reporterName: identity.name,
         upvotes: 0,
@@ -470,6 +526,8 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
     coordinates,
     description,
     isImageLoaded,
+    isWatermarkTextReady,
+    locationLookup,
     onSave,
     photoUri,
     reporterName,
@@ -482,10 +540,16 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
   const watermark = useMemo(
     () =>
       coordinates && capturedAt
-        ? formatWatermark(coordinates, capturedAt.getTime())
+          ? formatWatermark(
+              coordinates,
+              capturedAt.getTime(),
+              locationLookup?.locationName
+            )
         : null,
-    [capturedAt, coordinates]
+      [capturedAt, coordinates, locationLookup?.locationName]
   );
+  const isLocationLookupPending =
+      !locationLookup || locationLookup.status === 'searching';
   const canOpenSettings =
     accessIssue !== null &&
     ((accessIssue.permission === 'camera' && !accessIssue.canAskAgain) ||
@@ -667,6 +731,68 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
                   Lokasi GPS: {coordinates.latitude.toFixed(6)},{' '}
                   {coordinates.longitude.toFixed(6)}
                 </Text>
+                {locationLookup ? (
+                  <View
+                    testID="report-location-lookup"
+                    style={[
+                      styles.locationLookupPanel,
+                      {
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                  >
+                    {locationLookup.status === 'searching' ? (
+                      <ActivityIndicator
+                        testID="report-location-lookup-spinner"
+                        size="small"
+                        color={theme.accent}
+                      />
+                    ) : null}
+                    <View style={styles.locationLookupCopy}>
+                      <Text
+                        testID="report-location-lookup-message"
+                        style={[
+                          styles.bodyText,
+                          { color: theme.textSecondary },
+                        ]}
+                      >
+                        {locationLookup.message}
+                      </Text>
+                      <Text
+                        testID="report-location-privacy-notice"
+                        style={[
+                          styles.locationAttribution,
+                          { color: theme.textMuted },
+                        ]}
+                      >
+                        Koordinat dikirim ke OpenStreetMap saat alamat dicari.
+                      </Text>
+                      {locationLookup.locationName ? (
+                        <Text
+                          testID="report-location-name-preview"
+                          style={[
+                            styles.bodyText,
+                            { color: theme.text },
+                          ]}
+                        >
+                          {locationLookup.locationName.replace(/\n/g, ' · ')}
+                        </Text>
+                      ) : null}
+                      {locationLookup.status === 'found' ? (
+                        <Text
+                          testID="report-location-attribution"
+                          style={[
+                            styles.locationAttribution,
+                            { color: theme.textMuted },
+                          ]}
+                        >
+                          © OpenStreetMap contributors
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                ) : null}
                 {flowError ? (
                   <Text style={[styles.errorText, { color: theme.dangerText }]}>
                     {flowError}
@@ -675,15 +801,21 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
                 <Pressable
                   testID="take-report-photo-button"
                   onPress={handleTakePhoto}
-                  disabled={!isCameraReady || isCapturing}
+                  disabled={
+                    !isCameraReady || isCapturing || isLocationLookupPending
+                  }
                   style={[
                     styles.primaryButton,
                     { backgroundColor: theme.accent },
-                    (!isCameraReady || isCapturing) && styles.disabledButton,
+                    (!isCameraReady ||
+                      isCapturing ||
+                      isLocationLookupPending) &&
+                      styles.disabledButton,
                   ]}
                   accessibilityRole="button"
                   accessibilityState={{
-                    disabled: !isCameraReady || isCapturing,
+                    disabled:
+                      !isCameraReady || isCapturing || isLocationLookupPending,
                   }}
                 >
                   {isCapturing ? (
@@ -740,9 +872,34 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
                   style={styles.watermarkOverlay}
                   pointerEvents="none"
                 >
-                  <Text style={styles.watermarkText}>{watermark}</Text>
+                  <Text
+                    testID="watermark-text"
+                    onLayout={handleWatermarkTextLayout}
+                    style={styles.watermarkText}
+                  >
+                    {watermark}
+                  </Text>
                 </View>
               </ViewShot>
+            ) : null}
+            {locationLookup?.status === 'found' ? (
+              <Text
+                testID="report-location-attribution"
+                style={[
+                  styles.locationAttribution,
+                  { color: theme.textMuted },
+                ]}
+              >
+                © OpenStreetMap contributors
+              </Text>
+            ) : null}
+            {locationLookup && locationLookup.status !== 'found' ? (
+              <Text
+                testID="report-location-fallback-message"
+                style={[styles.bodyText, { color: theme.textSecondary }]}
+              >
+                {locationLookup.message}
+              </Text>
             ) : null}
             {!isImageLoaded && photoUri ? (
               <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
@@ -914,15 +1071,17 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
             <Pressable
               testID="save-report-button"
               onPress={() => void handleSaveReport()}
-              disabled={isSaving || !isImageLoaded}
+              disabled={isSaving || !isImageLoaded || !isWatermarkTextReady}
               style={[
                 styles.primaryButton,
                 { backgroundColor: theme.accent },
-                (isSaving || !isImageLoaded) && styles.disabledButton,
+                (isSaving || !isImageLoaded || !isWatermarkTextReady) &&
+                  styles.disabledButton,
               ]}
               accessibilityRole="button"
               accessibilityState={{
-                disabled: isSaving || !isImageLoaded,
+                disabled:
+                  isSaving || !isImageLoaded || !isWatermarkTextReady,
               }}
             >
               {isSaving ? (
@@ -1022,6 +1181,24 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
+  locationLookupPanel: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+  },
+  locationLookupCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  locationAttribution: {
+    fontSize: 10,
+    lineHeight: 14,
+    textAlign: 'center',
+  },
   errorText: {
     fontSize: 12,
     lineHeight: 18,
@@ -1101,6 +1278,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '800',
+    textAlign: 'right',
+    textShadowColor: 'rgba(0, 0, 0, 0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
   fieldLabel: {
     marginTop: 6,
