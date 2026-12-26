@@ -52,7 +52,7 @@
 | Pass | [DocumentVaultTab.tsx](../src/components/DocumentVaultTab.tsx) displays the Vault directly in the Dokumen tab, previews image files, and confirms file deletion. The camera action reuses the existing report-camera flow. |
 | Pass | [documentVault.ts](../src/services/documentVault.ts) copies picked files into the app's `documentDirectory/vault`, validates PDF/image extensions and MIME type, enforces a 10 MB limit, sanitizes names, and rejects traversal on delete. |
 | Pass | [CivicPulseApp.integration.test.tsx](../__tests__/CivicPulseApp.integration.test.tsx) verifies direct-tab access, picker cancellation/import, image preview, confirmed deletion, and report-photo reference synchronization; [documentVault.test.ts](../__tests__/documentVault.test.ts) covers copy, size/type validation, name safety, and deletion. |
-| Pass | [app.json](../app.json) points to the checked-in app icon, transparent adaptive foreground with blue background, and splash image in `assets/`. |
+| Pass | [app.json](../app.json) points to the Civic Pulse artwork in `assets/icon.png`, a transparent adaptive foreground with blue background, and the splash image in `assets/`. Android launcher icon changes require a new native build. |
 
 ## Check 7: Shared Tab Presentation
 

@@ -98,7 +98,7 @@ src/
    - Kartu berkas menampilkan nama, ukuran, tanggal, tipe, pratinjau gambar, serta hapus dengan konfirmasi. Saat startup, metadata laporan direkonsiliasi dengan foto Vault: foto yang hilang membuat referensi foto dikosongkan, tetapi laporan dan markernya tetap tersedia.
    - Nama dan nomor HP disimpan menggunakan `expo-secure-store`; Profil memungkinkan identitas disunting atau dihapus. Foto dan berkas besar tidak disimpan di sana. Identitas hanya digunakan secara lokal dan tidak pernah dikirim ke feed komunitas.
    - Izin permanen yang ditolak menampilkan petunjuk dan tombol Pengaturan. Tidak ada izin kamera/mikrofon diminta saat instalasi untuk perekaman video; mikrofon dinonaktifkan.
-   - `app.json` memakai `assets/icon.png`, foreground adaptive transparan `assets/android-icon-foreground.png` dengan latar biru `#1D4ED8`, dan `assets/splash-icon.png` untuk splash. Aset ini bisa diganti dengan branding final nanti.
+   - `app.json` memakai ikon Civic Pulse dari `assets/icon.png`, foreground adaptive transparan `assets/android-icon-foreground.png` dengan latar biru `#1D4ED8`, dan `assets/splash-icon.png` untuk splash. Ikon launcher tertanam saat build native; perubahan aset tidak mengubah APK yang sudah terpasang, jadi build APK baru dan instal ulang untuk melihat ikon terbaru.
 7. **Feed komunitas dan mode offline (Pertemuan 11)**:
    - Pencarian memakai RxJS `debounceTime`, `distinctUntilChanged`, dan `switchMap`; pencarian yang sudah usang tidak dapat memperbarui hasil baru, dan subscription dilepas saat komponen ditutup.
    - NetInfo menampilkan status koneksi. Daftar serta marker laporan komunitas yang pernah dimuat tetap tampil dari cache Zustand/AsyncStorage saat offline.
