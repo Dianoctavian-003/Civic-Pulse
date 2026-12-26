@@ -1,8 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import type { ThemeColors } from '../theme/colors';
 
 interface AppHeaderProps {
@@ -29,17 +28,16 @@ export const AppHeader = React.memo(function AppHeader({
       <View testID="header-top-row" style={styles.topRow}>
         <View style={styles.brand}>
           <View
+            testID="app-header-logo"
             style={[
               styles.logo,
               { backgroundColor: theme.headerActionBg },
             ]}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
           >
-            <Ionicons
-              name="pulse-outline"
-              size={21}
-              color={theme.headerActionText}
+            <Image
+              source={require('../../assets/android-icon-foreground.png')}
+              resizeMode="contain"
+              style={styles.logoImage}
             />
           </View>
           <View style={styles.brandText}>
@@ -112,6 +110,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 14,
+    overflow: 'hidden',
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   brandText: {
     flex: 1,

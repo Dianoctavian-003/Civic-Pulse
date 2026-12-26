@@ -588,6 +588,7 @@ describe('Civic Pulse Integration Tests', () => {
     expect(
       screen.getByTestId('bottom-tab-home').props.accessibilityState.selected
     ).toBe(true);
+    expect(screen.getByTestId('app-header-logo')).toBeTruthy();
     const sharedHeaderMinHeight = StyleSheet.flatten(
       screen.getByTestId('app-header').props.style
     ).minHeight;
@@ -599,6 +600,7 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.getByTestId('reports-list')).toBeTruthy();
     expect(screen.getByTestId('report-card-rep-001')).toBeTruthy();
     expect(screen.getByTestId('app-header')).toBeTruthy();
+    expect(screen.getByTestId('app-header-logo')).toBeTruthy();
     expect(screen.getByTestId('app-header-title')).toHaveTextContent('Civic Pulse');
     expect(
       StyleSheet.flatten(screen.getByTestId('app-header').props.style).minHeight
@@ -617,6 +619,7 @@ describe('Civic Pulse Integration Tests', () => {
       expect(screen.getByTestId('document-vault-tab')).toBeTruthy()
     );
     expect(screen.getByTestId('app-header')).toBeTruthy();
+    expect(screen.getByTestId('app-header-logo')).toBeTruthy();
     expect(screen.getByTestId('app-header-title')).toHaveTextContent('Civic Pulse');
     expect(
       StyleSheet.flatten(screen.getByTestId('app-header').props.style).minHeight
@@ -633,6 +636,7 @@ describe('Civic Pulse Integration Tests', () => {
     await fireEvent.press(screen.getByTestId('bottom-tab-profile'));
     expect(screen.getByTestId('profile-screen')).toBeTruthy();
     expect(screen.getByTestId('app-header')).toBeTruthy();
+    expect(screen.getByTestId('app-header-logo')).toBeTruthy();
     expect(screen.getByTestId('app-header-title')).toHaveTextContent('Civic Pulse');
     expect(screen.getByTestId('tab-page-title')).toHaveTextContent('Profil');
     expect(screen.getAllByText('Profil')).toHaveLength(2);
