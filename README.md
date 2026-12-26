@@ -86,7 +86,7 @@ src/
 4. **Preferensi Tema Persisten**:
    - Pilihan tema terang/gelap disimpan di AsyncStorage; layar utama menunggu hydration agar preferensi tersimpan diterapkan sebelum UI bertema dirender.
 5. **Pelaporan dengan Foto Berwatermark (Pertemuan 10)**:
-   - Tombol **Buat Laporan** meminta izin kamera dan lokasi hanya saat alur digunakan, lalu mengambil foto dan menyajikan formulir kategori, deskripsi, lokasi GPS, serta identitas pelapor.
+   - Kartu kategori **Buat Laporan** di Beranda membuka form dengan kategori yang sudah dipilih. Alur meminta izin kamera dan lokasi hanya saat digunakan, lalu menyajikan formulir deskripsi, lokasi GPS, serta identitas pelapor.
    - Koordinat dan waktu lokal (`lat, lon | dd/MM/yyyy HH:mm:ss`) diraster sebagai teks ke JPEG menggunakan `react-native-view-shot`; penyimpanan menunggu event `Image.onLoad` dan dua frame render sebelum capture. Capture memakai JPEG quality 0.92 ke temporary file, lalu ukuran hasil diverifikasi (minimal 32 KB) untuk menolak gambar hitam/kosong; error memberi pilihan ambil ulang. Watermark berupa piksel gambar, bukan sekadar overlay antarmuka atau metadata EXIF. Hasil raster dapat memiliki resolusi lebih rendah daripada foto sensor.
    - Laporan baru ditambahkan ke Zustand secara imutabel sehingga langsung tersedia sebagai marker peta. Metadata laporan buatan pengguna dipersistenkan di AsyncStorage tanpa nama/nomor pelapor, lalu dipulihkan sebelum marker dan daftar ditampilkan.
    - Detail laporan buatan pengguna mengizinkan pembaruan kategori, deskripsi, dan status **Menunggu**, **Ditangani**, atau **Teratasi**. Perubahan tersimpan bersama metadata; laporan Teratasi memiliki lencana hijau dan marker peta berbeda. Data contoh/komunitas tidak menyediakan aksi edit atau hapus.

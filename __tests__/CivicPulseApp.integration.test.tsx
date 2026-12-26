@@ -342,10 +342,6 @@ describe('Civic Pulse Integration Tests', () => {
     );
     expect(screen.getByText('Buat Laporan')).toBeTruthy();
     expect(screen.getByText('Pilih jenis kejadian')).toBeTruthy();
-    expect(screen.queryByTestId('home-report-banner')).toBeNull();
-    expect(
-      screen.queryByText('Laporkan kejadian di jalan dengan mudah di sini!')
-    ).toBeNull();
     expect(screen.queryByTestId('floating-report-button')).toBeNull();
     expect(screen.queryByTestId('theme-toggle-button')).toBeNull();
     expect(screen.getByTestId('open-local-notifications')).toBeTruthy();

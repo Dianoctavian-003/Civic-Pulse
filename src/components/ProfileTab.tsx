@@ -647,7 +647,7 @@ export const ProfileTab = React.memo(function ProfileTab({
           </View>
         </View>
         <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
-          1. Pilih banner laporan atau kategori di Beranda.{'\n'}
+          1. Pilih kategori laporan di Beranda.{'\n'}
           2. Ambil foto kejadian dan isi deskripsinya.{'\n'}
           3. Simpan; laporan tersedia di perangkat ini.
         </Text>
