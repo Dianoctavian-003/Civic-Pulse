@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  createConfiguredReportFeed,
   createReportFeedService,
   parseCommunityReportRow,
 } from '../src/services/reportFeed';
@@ -17,6 +18,21 @@ describe('parseCommunityReportRow', () => {
     longitude: 110.3,
     reported_at: '2026-12-24T06:00:00.000Z',
   };
+
+  it.each([
+    'road_damage',
+    'flooding',
+    'broken_bridge',
+    'fallen_tree',
+    'streetlight_out',
+    'drainage_clog',
+    'landslide',
+    'waste_accumulation',
+    'facility_damage',
+    'other',
+  ])('accepts the supported category %s', (category) => {
+    expect(parseCommunityReportRow({ ...validRow, category })).not.toBeNull();
+  });
 
   it('accepts valid community metadata and excludes photo or identity fields', () => {
     const parsed = parseCommunityReportRow({
@@ -86,6 +102,32 @@ describe('parseCommunityReportRow', () => {
       latitude: report.coordinate.latitude,
       longitude: report.coordinate.longitude,
       reported_at: report.reportedAt,
+    });
+  });
+
+  describe('createConfiguredReportFeed', () => {
+    it('reads the public Supabase URL and publishable key environment variables', () => {
+      const originalUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+      const originalKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+      process.env.EXPO_PUBLIC_SUPABASE_URL =
+        'https://civic-pulse.invalid';
+      process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY =
+        'test-publishable-key';
+
+      try {
+        expect(createConfiguredReportFeed()).not.toBeNull();
+      } finally {
+        if (originalUrl === undefined) {
+          delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+        } else {
+          process.env.EXPO_PUBLIC_SUPABASE_URL = originalUrl;
+        }
+        if (originalKey === undefined) {
+          delete process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+        } else {
+          process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = originalKey;
+        }
+      }
     });
   });
 });

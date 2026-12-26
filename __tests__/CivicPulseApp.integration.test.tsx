@@ -116,6 +116,11 @@ import {
   INITIAL_DISASTER_ZONES,
 } from '../src/data/mockCivicData';
 import {
+  createConfiguredReportFeed,
+  type ReportFeedConnectionStatus,
+  type ReportFeedService,
+} from '../src/services/reportFeed';
+import {
   DEFAULT_LOCAL_NOTIFICATION_PREFERENCES,
   useCivicStore,
 } from '../src/store/useCivicStore';
@@ -309,6 +314,7 @@ describe('Civic Pulse Integration Tests', () => {
     jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
     jest.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined);
     jest.mocked(SecureStore.deleteItemAsync).mockResolvedValue(undefined);
+    jest.mocked(createConfiguredReportFeed).mockReturnValue(null);
     jest.mocked(NetInfo.fetch).mockResolvedValue({
       type: 'unknown',
       isConnected: true,
@@ -1128,6 +1134,9 @@ describe('Civic Pulse Integration Tests', () => {
       expect(screen.getByTestId('connectivity-status')).toHaveTextContent(
         /Online/
       );
+      expect(screen.getByTestId('community-feed-status')).toHaveTextContent(
+        'Menggunakan data lokal'
+      );
     });
 
     await act(async () => {
@@ -1141,8 +1150,8 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.getByTestId('connectivity-status')).toHaveTextContent(
       /Offline/
     );
-    expect(screen.getByTestId('connectivity-status')).toHaveTextContent(
-      /Laporan lokal tetap tersedia/
+    expect(screen.getByTestId('community-feed-status')).toHaveTextContent(
+      'Menggunakan data lokal'
     );
     expect(
       useCivicStore
@@ -1169,6 +1178,45 @@ describe('Civic Pulse Integration Tests', () => {
           )
       ).toBe(true)
     );
+  });
+
+  it('shows connected and retrying community-feed statuses while keeping local reports', async () => {
+    let changeConnectionStatus:
+      | ((
+          status: ReportFeedConnectionStatus,
+          error?: Error
+        ) => void)
+      | undefined;
+    const service: ReportFeedService = {
+      fetchReports: jest.fn().mockResolvedValue([]),
+      subscribe: jest.fn((_onReport, onStatus) => {
+        changeConnectionStatus = onStatus;
+        onStatus('SUBSCRIBED');
+        return jest.fn();
+      }),
+      publishReport: jest.fn().mockResolvedValue(undefined),
+    };
+    jest.mocked(createConfiguredReportFeed).mockReturnValue(service);
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    await render(<App />);
+    await openReportsTab();
+    await waitFor(() =>
+      expect(screen.getByTestId('community-feed-status')).toHaveTextContent(
+        'Terhubung ke feed komunitas'
+      )
+    );
+
+    await act(async () => {
+      changeConnectionStatus?.(
+        'CHANNEL_ERROR',
+        new Error('Simulated connection failure.')
+      );
+    });
+    expect(screen.getByTestId('community-feed-status')).toHaveTextContent(
+      'Feed gagal, mencoba lagi'
+    );
+    expect(screen.getByTestId('report-card-rep-001')).toBeTruthy();
   });
 
   it('upvotes a report and reflects the updated count in both UI and Zustand store', async () => {

@@ -684,6 +684,13 @@ function CivicPulseScreen() {
     ]
   );
 
+  const communityFeedStatusText =
+    feedStatus === 'connected'
+      ? 'Terhubung ke feed komunitas'
+      : feedStatus === 'retrying'
+        ? 'Feed gagal, mencoba lagi'
+        : 'Menggunakan data lokal';
+
   const reportListHeader = useMemo(
     () => (
       <View style={styles.reportListHeader}>
@@ -692,16 +699,10 @@ function CivicPulseScreen() {
           accessibilityRole="text"
           accessibilityLabel={
             isOnline === false
-              ? 'Offline · laporan lokal tetap tersedia'
+              ? `Offline · ${communityFeedStatusText}`
               : isOnline === null
-                ? 'Memeriksa koneksi...'
-                : feedStatus === 'connected'
-                  ? 'Online · feed komunitas tersambung'
-                  : feedStatus === 'retrying'
-                    ? 'Online · mencoba menyambungkan feed komunitas'
-                    : feedStatus === 'local-only'
-                      ? 'Online · hanya data lokal'
-                      : 'Online · menyambungkan feed komunitas'
+                ? `Memeriksa koneksi · ${communityFeedStatusText}`
+                : `Online · ${communityFeedStatusText}`
           }
           style={styles.connectivityRow}
         >
@@ -746,19 +747,10 @@ function CivicPulseScreen() {
             </Text>
           </View>
           <Text
+            testID="community-feed-status"
             style={[styles.connectivityText, { color: theme.textSecondary }]}
           >
-            {isOnline === false
-              ? 'Laporan lokal tetap tersedia'
-              : isOnline === null
-                ? 'Memeriksa koneksi...'
-                : feedStatus === 'connected'
-                  ? 'Feed komunitas tersambung'
-                  : feedStatus === 'retrying'
-                    ? 'Mencoba menyambungkan feed komunitas'
-                    : feedStatus === 'local-only'
-                      ? 'Menggunakan data lokal'
-                      : 'Menyambungkan feed komunitas'}
+            {communityFeedStatusText}
           </Text>
         </View>
         <CategoryFilterBar
@@ -779,6 +771,7 @@ function CivicPulseScreen() {
     ),
     [
       activeCategoryFilter,
+      communityFeedStatusText,
       feedStatus,
       filteredReports.length,
       handleSearchQueryChange,

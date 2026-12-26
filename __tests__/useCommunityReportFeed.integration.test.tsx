@@ -109,6 +109,7 @@ describe('useCommunityReportFeed integration', () => {
     await act(async () => {
       receiveStatus?.('CHANNEL_ERROR');
     });
+    expect(screen.getByText('true:retrying')).toBeTruthy();
     await act(async () => {
       networkListener?.({
         type: 'none',

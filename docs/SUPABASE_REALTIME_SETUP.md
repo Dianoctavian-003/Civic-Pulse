@@ -9,75 +9,32 @@ the source available to the UI while offline or when this setup is omitted.
    available. Supabase may change its account and billing checks; do not enter
    payment details if the dashboard asks for a card or billing information.
    Stop here instead; the application will continue in local-only mode.
-2. In **Project Settings → API**, copy the project URL and the **publishable**
-   key. Do not use a `service_role`/secret key in the app or EAS.
-3. Open **SQL Editor** and run the complete SQL below.
-4. In the EAS project, create `EXPO_PUBLIC_SUPABASE_URL` and
-   `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the `preview` environment. Set their
-   values through the EAS dashboard; do not add them to source files or commit
-   them. These names are read at app build time. The publishable key is public
-   in a client app, so database permissions must remain restricted by RLS.
-5. Rebuild a preview APK only when separately approved. Verify that a report
-   created on one installation appears on another installation with the feed
+2. Open the project's **Connect** dialog to copy the project URL and
+   **publishable** key, or use **Project Settings → API Keys**. Do not use an
+   `anon` legacy key, `service_role`, or secret key in the app or EAS.
+3. Open **SQL Editor**, create a query, and run
+   [`docs/supabase/schema.sql`](./supabase/schema.sql). It creates the table,
+   applies RLS and explicit grants/policies, and adds the table to Realtime. It
+   also updates the category constraint if the earlier setup SQL was already
+   used.
+4. Verify that `public.reports` appears in **Table Editor**, RLS is enabled,
+   and its policies allow only anonymous `SELECT` and validated `INSERT`.
+5. In the EAS project, create `EXPO_PUBLIC_SUPABASE_URL` and
+   `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the `preview` environment. Because
+   `EXPO_PUBLIC_` values are embedded in the client bundle, use **Plain text**
+   visibility; these values are public, not secrets. Enter them in the
+   dashboard or EAS CLI, never in source files, the repository, or chat.
+6. Verify the configured names with
+   `npx eas-cli env:list --environment preview`. Do not share its output.
+   Rebuild a preview APK only when separately approved, then verify that a
+   report created on one installation appears on another with the feed
    connected.
 
-## SQL schema, policies, grants, and Realtime publication
-
-```sql
-create table public.reports (
-  id text primary key
-    check (id ~ '^[A-Za-z0-9_-]{1,64}$'),
-  title text not null
-    check (char_length(trim(title)) between 1 and 120),
-  description text not null
-    check (char_length(trim(description)) between 1 and 1000),
-  category text not null
-    check (category in (
-      'road_damage', 'flooding', 'broken_bridge',
-      'fallen_tree', 'streetlight_out', 'drainage_clog'
-    )),
-  severity text not null
-    check (severity in ('low', 'medium', 'high', 'critical')),
-  status text not null
-    check (status in ('pending', 'verified', 'in_progress', 'resolved')),
-  latitude double precision not null
-    check (latitude between -90 and 90),
-  longitude double precision not null
-    check (longitude between -180 and 180),
-  reported_at timestamptz not null
-);
-
-alter table public.reports enable row level security;
-revoke all on table public.reports from public, anon, authenticated;
-grant select, insert on table public.reports to anon;
-
-create policy "Public can read community reports"
-  on public.reports for select to anon
-  using (true);
-
-create policy "Public can submit validated community reports"
-  on public.reports for insert to anon
-  with check (
-    char_length(trim(title)) between 1 and 120
-    and char_length(trim(description)) between 1 and 1000
-    and latitude between -90 and 90
-    and longitude between -180 and 180
-  );
-
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_publication_tables
-    where pubname = 'supabase_realtime'
-      and schemaname = 'public'
-      and tablename = 'reports'
-  ) then
-    alter publication supabase_realtime add table public.reports;
-  end if;
-end
-$$;
-```
+The SQL grants `anon` only `SELECT` and `INSERT` on the table; updates and
+deletes are not available through the feed. The insert policy and table
+constraints validate text length, ID shape, category, severity, status, and
+coordinate ranges. The schema stores only community metadata: it has no photo,
+location-name, or reporter-identity columns.
 
 The app only selects and inserts. It never updates or deletes the server copy;
 the primary key makes repeated inserts idempotent. A status change or deletion
@@ -102,3 +59,8 @@ and Realtime channel. Reports already received are persisted in the local
 Zustand cache, so list and map markers remain available offline. Local reports
 are queued for insert retries while the app is running and are retried from the
 persisted local report list after the next app start.
+
+The Laporan tab reports **Terhubung ke feed komunitas** when subscribed,
+**Menggunakan data lokal** when unconfigured, connecting, or offline, and
+**Feed gagal, mencoba lagi** during retries. Local reports remain available in
+each state; no backend failure blocks report creation or display.

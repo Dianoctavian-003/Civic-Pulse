@@ -105,9 +105,11 @@ src/
 7. **Feed komunitas dan mode offline (Pertemuan 11)**:
    - Pencarian memakai RxJS `debounceTime`, `distinctUntilChanged`, dan `switchMap`; pencarian yang sudah usang tidak dapat memperbarui hasil baru, dan subscription dilepas saat komponen ditutup.
    - NetInfo menampilkan status koneksi. Daftar serta marker laporan komunitas yang pernah dimuat tetap tampil dari cache Zustand/AsyncStorage saat offline.
-   - Supabase Realtime bersifat opsional. Bila environment variables belum dikonfigurasi atau feed gagal, aplikasi tetap memakai data lokal. Initial fetch dan Realtime mencoba ulang dengan exponential backoff yang dibatasi, termasuk saat koneksi kembali.
+   - Supabase Realtime bersifat opsional. Tab Laporan menampilkan **Terhubung ke feed komunitas**, **Menggunakan data lokal**, atau **Feed gagal, mencoba lagi**. Initial fetch dan Realtime mencoba ulang dengan exponential backoff yang dibatasi, sementara laporan lokal tetap tersedia tanpa backend atau koneksi.
    - Hanya metadata laporan terpilih yang dikirim: ID, judul, deskripsi, kategori, severity, status, koordinat, dan waktu. Foto, path Vault, nama, nomor HP, dan NIK tidak dikirim. Karena kebijakan contoh hanya mengizinkan SELECT/INSERT, perubahan status dan penghapusan pada perangkat tidak mengubah atau menghapus salinan server.
-   - Pembuatan proyek Supabase, SQL RLS/grants, konfigurasi EAS preview, batas privasi, dan risiko anonymous insert dijelaskan di [docs/SUPABASE_REALTIME_SETUP.md](./docs/SUPABASE_REALTIME_SETUP.md). Jika dashboard meminta kartu/pembayaran, hentikan setup; mode lokal tetap berjalan.
+   - Skema siap tempel di [docs/supabase/schema.sql](./docs/supabase/schema.sql) selaras dengan semua kategori/status feed. RLS aktif, `anon` hanya mendapat grant SELECT/INSERT, dan tabel masuk Realtime. Foto, nama lokasi, dan identitas tidak memiliki kolom server.
+   - Feed membaca `EXPO_PUBLIC_SUPABASE_URL` dan `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Atur di EAS project **Environment variables** untuk `preview` dengan visibility **Plain text**; `EXPO_PUBLIC_` berarti nilainya akan tertanam di aplikasi dan bersifat publik, bukan rahasia. Jangan simpan nilainya di source, repo, atau chat.
+   - Langkah SQL Editor, pemeriksaan RLS, EAS preview, batas privasi, dan risiko anonymous insert dijelaskan di [docs/SUPABASE_REALTIME_SETUP.md](./docs/SUPABASE_REALTIME_SETUP.md). Jika dashboard meminta kartu/pembayaran, hentikan setup; mode lokal tetap berjalan.
 8. **Responsivitas dan mikro-interaksi (Pertemuan 12–13)**:
    - Orientasi default tersedia, tetapi aplikasi mengunci portrait di layar biasa dan membuka rotasi hanya saat form laporan atau modal peta aktif. Form memakai `KeyboardAvoidingView`; form, peta, dan layar utama menyesuaikan ukuran melalui dimensi viewport.
    - Reanimated memberi transisi masuk kartu/modal, umpan balik tekan, dan skeleton saat data/aset peta dimuat. Hasil profiling perangkat belum diukur; lihat [docs/ARCHITECT_AUDIT_P13.md](./docs/ARCHITECT_AUDIT_P13.md).
@@ -142,7 +144,7 @@ npm test
 
 ## Status Validasi & Distribusi — Pertemuan 14
 
-- Jest: **86/86 unit dan integration test lulus** (`npm.cmd test -- --runInBand`).
+- Jest: **122/122 unit dan integration test lulus** (`npm.cmd test -- --runInBand`).
 - TypeScript: `npx.cmd tsc --noEmit` berhasil; lint: `npx.cmd expo lint` berhasil.
 - Expo compatibility: `npx expo install --check` melaporkan seluruh dependency up to date; Expo Doctor lulus **20/20 checks**.
 - Pemindaian penanda API key pada file terlacak tidak menemukan kecocokan. Nilai environment key tidak disimpan di repository.
