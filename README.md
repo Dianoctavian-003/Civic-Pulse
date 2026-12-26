@@ -38,7 +38,8 @@ src/
     ├── ProfileTab.tsx         # Identitas SecureStore, tema, aktivitas, notifikasi, dan bantuan
     ├── DocumentVaultTab.tsx    # Vault langsung di tab: impor, preview, dan hapus berkas
     ├── GeofenceBanner.tsx      # Banner status peringatan dini zona rawan bencana
-    ├── HomeOverview.tsx        # Beranda: banner laporan, kategori, peta, dan laporan terkini
+    ├── HomeOverview.tsx        # Beranda: kategori, peta, dan laporan terkini
+    ├── AppHeader.tsx           # Header gradien bersama, aksi, brand, dan sapaan opsional
     ├── LocalNotificationModal.tsx # Riwayat peringatan lokal, status dibaca, dan aksi hapus
     ├── CategoryFilterBar.tsx   # Filter kategori & pencarian reaktif (RxJS debounceTime + distinctUntilChanged + switchMap)
     ├── LoadingSkeleton.tsx     # Placeholder shimmer Reanimated dengan cleanup
@@ -46,9 +47,9 @@ src/
 ```
 
 ### Redesain antarmuka (bertahap)
-- Tab bawah state-based menyediakan Beranda, Laporan, Dokumen, dan Profil. Pembuatan laporan tersedia melalui banner kamera dan delapan pintasan kategori di Beranda; tidak ada tombol laporan mengambang.
-- Header Beranda memakai gradien biru, logo, judul, tagline, sapaan “Halo!”, lonceng dengan badge peringatan belum dibaca, dan Mode Darurat dalam satu baris tindakan. Tab lain memakai header ringkas berjudul sesuai tab. Pilihan tema tersedia di Profil, bukan di header.
-- Beranda menempatkan banner pembuatan laporan, kontrol GPS, simulasi, reset, dan status GPS sebelum kategori. Banner laporan terpilih hanya tampil di tab Laporan; “Lihat Semua” membuka tab tersebut.
+- Tab bawah state-based menyediakan Beranda, Laporan, Dokumen, dan Profil. Pembuatan laporan di Beranda tersedia melalui delapan kartu kategori; memilih kategori membuka form dengan kategori terisi. Tidak ada tombol laporan mengambang.
+- Semua tab memakai satu header gradien biru dengan logo, nama Civic Pulse, tagline, lonceng dengan badge peringatan belum dibaca, dan Mode Darurat. Sapaan “Halo, Warga!” hanya tampil di Beranda; area header mempertahankan tinggi yang sama ketika berpindah tab.
+- Tab selain Beranda menampilkan judul halaman tepat sekali di bawah header; Laporan memiliki subjudul “Pantau laporan warga di sekitar”. Beranda menampilkan kontrol GPS, simulasi, reset, status GPS, lalu bagian “Buat Laporan” / “Pilih jenis kejadian”. Banner laporan terpilih hanya tampil di tab Laporan; “Lihat Semua” membuka tab tersebut.
 - Pratinjau peta Beranda disertai laporan terbaru beserta jarak. Peta layar penuh memiliki bar filter kategori setinggi chip yang tidak mengambil ruang fleksibel dari peta, memulihkan posisi dan zoom selama sesi, serta tetap menampilkan banner geofence.
 - Token tema memakai biru sebagai warna brand/aksen; hijau dipakai untuk status sukses dan aman. Komponen menggunakan token untuk menjaga kontras pada tema terang dan gelap.
 - Ikon lonceng membuka pusat peringatan yang disimpan di perangkat melalui Zustand/AsyncStorage dengan batas 50 item. Isinya mencakup laporan tersimpan, perubahan status laporan, transisi masuk/keluar geofence saat GPS aktif, dan perubahan koneksi setelah status awal diketahui. Badge menghitung item belum dibaca; pengguna dapat menandai semua dibaca atau menghapus riwayat setelah konfirmasi.
@@ -86,7 +87,7 @@ src/
    - Pilihan tema terang/gelap disimpan di AsyncStorage; layar utama menunggu hydration agar preferensi tersimpan diterapkan sebelum UI bertema dirender.
 5. **Pelaporan dengan Foto Berwatermark (Pertemuan 10)**:
    - Tombol **Buat Laporan** meminta izin kamera dan lokasi hanya saat alur digunakan, lalu mengambil foto dan menyajikan formulir kategori, deskripsi, lokasi GPS, serta identitas pelapor.
-   - Koordinat dan waktu lokal (`lat, lon | dd/MM/yyyy HH:mm:ss`) diraster sebagai teks ke JPEG menggunakan `react-native-view-shot`; watermark berupa piksel gambar, bukan sekadar overlay antarmuka atau metadata EXIF. Hasil raster dapat memiliki resolusi lebih rendah daripada foto sensor.
+   - Koordinat dan waktu lokal (`lat, lon | dd/MM/yyyy HH:mm:ss`) diraster sebagai teks ke JPEG menggunakan `react-native-view-shot`; penyimpanan menunggu event `Image.onLoad` dan dua frame render sebelum capture. Capture memakai JPEG quality 0.92 ke temporary file, lalu ukuran hasil diverifikasi (minimal 32 KB) untuk menolak gambar hitam/kosong; error memberi pilihan ambil ulang. Watermark berupa piksel gambar, bukan sekadar overlay antarmuka atau metadata EXIF. Hasil raster dapat memiliki resolusi lebih rendah daripada foto sensor.
    - Laporan baru ditambahkan ke Zustand secara imutabel sehingga langsung tersedia sebagai marker peta. Metadata laporan buatan pengguna dipersistenkan di AsyncStorage tanpa nama/nomor pelapor, lalu dipulihkan sebelum marker dan daftar ditampilkan.
    - Detail laporan buatan pengguna mengizinkan pembaruan kategori, deskripsi, dan status **Menunggu**, **Ditangani**, atau **Teratasi**. Perubahan tersimpan bersama metadata; laporan Teratasi memiliki lencana hijau dan marker peta berbeda. Data contoh/komunitas tidak menyediakan aksi edit atau hapus.
    - Penghapusan laporan dari detail meminta konfirmasi; laporan serta foto Vault terkait dihapus. Jika file foto gagal dihapus, laporan tetap dihapus dan aplikasi memberi tahu pengguna bahwa foto perlu dibersihkan manual dari Vault.

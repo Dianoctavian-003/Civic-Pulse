@@ -54,6 +54,23 @@
 | Pass | [CivicPulseApp.integration.test.tsx](../__tests__/CivicPulseApp.integration.test.tsx) verifies direct-tab access, picker cancellation/import, image preview, confirmed deletion, and report-photo reference synchronization; [documentVault.test.ts](../__tests__/documentVault.test.ts) covers copy, size/type validation, name safety, and deletion. |
 | Pass | [app.json](../app.json) points to the checked-in app icon, transparent adaptive foreground with blue background, and splash image in `assets/`. |
 
+## Check 7: Shared Tab Presentation
+
+| Status | Evidence |
+| --- | --- |
+| Pass | [AppHeader.tsx](../src/components/AppHeader.tsx) is the single branded gradient header for all four tabs. The optional home greeting changes only its text; a fixed spacer preserves header height on other tabs. |
+| Pass | [App.tsx](../App.tsx) renders one page heading below the header on Laporan, Dokumen, and Profil. Profile and Document Vault no longer repeat their page titles. |
+| Pass | [HomeOverview.tsx](../src/components/HomeOverview.tsx) starts with the GPS controls, then “Buat Laporan” / “Pilih jenis kejadian”; category cards continue to open a preselected report form. No separate report banner remains. |
+| Pass | [CivicPulseApp.integration.test.tsx](../__tests__/CivicPulseApp.integration.test.tsx) verifies shared header, page titles/subtitle, greeting visibility, stable header height, and category-based creation. |
+
+## Check 8: Watermarked Capture Validation
+
+| Status | Evidence |
+| --- | --- |
+| Pass | [ReportCreationModal.tsx](../src/components/ReportCreationModal.tsx) waits for the captured camera image `onLoad`, then allows the ViewShot capture after two animation frames; capture stays JPEG quality 0.92 with `tmpfile` output. |
+| Pass | [documentVault.ts](../src/services/documentVault.ts) checks captured file existence and rejects results smaller than 32 KB before copying them to Vault. The form displays a clear error and an accessible retake action. |
+| Pass | [documentVault.test.ts](../__tests__/documentVault.test.ts) rejects a 22 KB sample and accepts a normal-sized capture; [ReportCreation.integration.test.tsx](../__tests__/ReportCreation.integration.test.tsx) verifies no report is saved on validation failure and retake is offered. |
+
 ## Profiling results
 
 | Device / test condition | Frame-time or FPS result | Notes |

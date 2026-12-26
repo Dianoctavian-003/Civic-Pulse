@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { HOME_CATEGORY_OPTIONS } from '../data/reportCategories';
 import type { ThemeColors } from '../theme/colors';
 import type { ReactNode } from 'react';
@@ -56,63 +55,17 @@ export const HomeOverview = React.memo(function HomeOverview({
 
   return (
     <View testID="home-overview" style={styles.container}>
-      <Pressable
-        testID="home-report-banner"
-        onPress={() => onCreateReport()}
-        style={({ pressed }) => [
-          styles.reportBannerPressable,
-          pressed && styles.pressed,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel="Buat laporan baru menggunakan kamera"
-        accessibilityHint="Membuka alur kamera untuk membuat laporan."
-      >
-        <LinearGradient
-          colors={
-            [theme.brandGradientStart, theme.brandGradientEnd] as const
-          }
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.reportBanner}
-        >
-          <View style={styles.reportBannerCopy}>
-            <Text
-              style={[
-                styles.reportBannerTitle,
-                { color: theme.headerActionText },
-              ]}
-            >
-              Laporkan kejadian di jalan dengan mudah di sini!
-            </Text>
-            <Text
-              style={[
-                styles.reportBannerSubtitle,
-                { color: theme.headerActionText },
-              ]}
-            >
-              Ambil foto dan tambahkan keterangan.
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.reportBannerIcon,
-              { backgroundColor: theme.headerActionBg },
-            ]}
-          >
-            <Ionicons
-              name="camera-outline"
-              size={24}
-              color={theme.headerActionText}
-            />
-          </View>
-        </LinearGradient>
-      </Pressable>
       {children}
 
       <View style={styles.sectionHeading}>
-        <Text style={[styles.sectionTitle, { color: theme.text }]}>
-          Kategori laporan
-        </Text>
+        <View style={styles.sectionHeadingCopy}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>
+            Buat Laporan
+          </Text>
+          <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>
+            Pilih jenis kejadian
+          </Text>
+        </View>
         <Pressable
           testID="home-view-all-categories"
           onPress={onViewAllReports}
@@ -315,51 +268,26 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingBottom: 8,
   },
-  reportBannerPressable: {
-    marginHorizontal: 16,
-    borderRadius: 18,
-    overflow: 'hidden',
-  },
-  reportBanner: {
-    minHeight: 96,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 16,
-    gap: 12,
-  },
-  reportBannerCopy: {
-    flex: 1,
-    gap: 5,
-  },
-  reportBannerTitle: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '800',
-  },
-  reportBannerSubtitle: {
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  reportBannerIcon: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 16,
-  },
   sectionHeading: {
-    minHeight: 44,
+    minHeight: 58,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
     marginTop: 4,
+    gap: 8,
+  },
+  sectionHeadingCopy: {
+    flex: 1,
+    gap: 2,
   },
   sectionTitle: {
-    flex: 1,
     fontSize: 17,
     fontWeight: '800',
+  },
+  sectionSubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
   },
   viewAllButton: {
     minHeight: 44,

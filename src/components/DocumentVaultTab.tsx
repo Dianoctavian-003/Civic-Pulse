@@ -219,18 +219,6 @@ export const DocumentVaultTab = React.memo(function DocumentVaultTab({
       testID="document-vault-tab"
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      <View style={styles.intro}>
-        <View style={styles.introText}>
-          <Text style={[styles.title, { color: theme.text }]}>
-            Document Vault
-          </Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Foto dan berkas disimpan lokal di perangkat ini.
-          </Text>
-        </View>
-        <Ionicons name="folder-open-outline" size={26} color={theme.accent} />
-      </View>
-
       <View style={styles.actions}>
         <VaultActionButton
           testID="take-photo-from-vault"
@@ -520,26 +508,6 @@ const VaultActionButton = React.memo(function VaultActionButton({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  intro: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
-  },
-  introText: {
-    flex: 1,
-    gap: 4,
-  },
-  title: {
-    fontSize: 21,
-    fontWeight: '800',
-  },
-  subtitle: {
-    fontSize: 12,
-    lineHeight: 18,
   },
   actions: {
     flexDirection: 'row',

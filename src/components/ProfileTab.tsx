@@ -254,13 +254,6 @@ export const ProfileTab = React.memo(function ProfileTab({
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.heading}>
-        <Text style={[styles.title, { color: theme.text }]}>Profil</Text>
-        <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-          Identitas dan preferensi aplikasi di perangkat ini.
-        </Text>
-      </View>
-
       <View
         testID="profile-activity-card"
         style={[
@@ -778,19 +771,6 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 100,
     gap: 14,
-  },
-  heading: {
-    gap: 4,
-    paddingHorizontal: 2,
-    paddingVertical: 4,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  subtitle: {
-    fontSize: 13,
-    lineHeight: 19,
   },
   card: {
     borderWidth: 1,

@@ -124,6 +124,7 @@ import {
   MAX_VAULT_FILE_SIZE_BYTES,
   sanitizeVaultFileName,
   saveWatermarkedPhoto,
+  validateWatermarkedPhotoCapture,
 } from '../src/services/documentVault';
 
 const fileSystemControls = jest.requireMock(
@@ -157,6 +158,24 @@ describe('documentVault', () => {
     await expect(
       saveWatermarkedPhoto('file:///cache/captured.jpg', '../outside')
     ).rejects.toThrow('identifier is invalid');
+  });
+
+  it('rejects tiny ViewShot results and accepts a normal-sized capture', () => {
+    fileSystemControls.seedFile(
+      'file:///cache/black-watermark.jpg',
+      22 * 1024
+    );
+    fileSystemControls.seedFile(
+      'file:///cache/normal-watermark.jpg',
+      95 * 1024
+    );
+
+    expect(() =>
+      validateWatermarkedPhotoCapture('file:///cache/black-watermark.jpg')
+    ).toThrow(/kosong atau terlalu kecil/);
+    expect(() =>
+      validateWatermarkedPhotoCapture('file:///cache/normal-watermark.jpg')
+    ).not.toThrow();
   });
 
   it('lists only report JPEGs in newest-first order', async () => {

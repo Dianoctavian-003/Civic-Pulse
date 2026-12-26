@@ -16,6 +16,7 @@ export interface VaultDocument extends VaultPhoto {
 const VAULT_DIRECTORY_NAME = 'vault';
 const REPORT_FILE_PREFIX = 'report-';
 export const MAX_VAULT_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+export const MIN_WATERMARKED_PHOTO_SIZE_BYTES = 32 * 1024;
 const IMAGE_EXTENSIONS = new Set([
   'bmp',
   'gif',
@@ -111,6 +112,26 @@ export async function saveWatermarkedPhoto(
   );
   await new File(temporaryUri).move(destination);
   return destination.uri;
+}
+
+export function validateWatermarkedPhotoCapture(uri: string): void {
+  if (!uri.startsWith('file://')) {
+    throw new Error(
+      'Hasil foto ber-watermark tidak dapat dibaca. Ambil foto kembali.'
+    );
+  }
+
+  const capture = new File(uri);
+  if (!capture.exists || capture.size === null) {
+    throw new Error(
+      'Hasil foto ber-watermark tidak dapat diverifikasi. Ambil foto kembali.'
+    );
+  }
+  if (capture.size < MIN_WATERMARKED_PHOTO_SIZE_BYTES) {
+    throw new Error(
+      'Hasil foto ber-watermark kosong atau terlalu kecil. Ambil foto kembali.'
+    );
+  }
 }
 
 export async function listVaultPhotos(): Promise<VaultPhoto[]> {

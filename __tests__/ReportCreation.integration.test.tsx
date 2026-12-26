@@ -30,6 +30,7 @@ const mockRequestCameraPermission = jest.fn();
 const mockGetCameraPermission = jest.fn();
 const mockTakePicture = jest.fn();
 const mockOpenSettings = jest.fn();
+const mockValidateWatermarkedPhotoCapture = jest.fn();
 
 jest.mock('expo-camera', () => {
   const ReactLib = require('react');
@@ -96,6 +97,8 @@ jest.mock('expo-secure-store', () => ({
 
 jest.mock('../src/services/documentVault', () => ({
   listVaultPhotos: jest.fn().mockResolvedValue([]),
+  validateWatermarkedPhotoCapture: (...args: unknown[]) =>
+    mockValidateWatermarkedPhotoCapture(...args),
   saveWatermarkedPhoto: jest
     .fn()
     .mockResolvedValue('file:///documents/vault/report-created.jpg'),
@@ -108,7 +111,9 @@ import { ReportCreationModal } from '../src/components/ReportCreationModal';
 import { useCivicStore } from '../src/store/useCivicStore';
 import { LIGHT_THEME } from '../src/theme/colors';
 import { CivicReport, Coordinates } from '../src/types/civic';
-import { saveWatermarkedPhoto } from '../src/services/documentVault';
+import {
+  saveWatermarkedPhoto,
+} from '../src/services/documentVault';
 import * as SecureStore from 'expo-secure-store';
 import { captureRef } from 'react-native-view-shot';
 
@@ -120,6 +125,7 @@ const currentCoordinates: Coordinates = {
 describe('Report creation integration', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockValidateWatermarkedPhotoCapture.mockReset();
     jest.spyOn(Linking, 'openSettings').mockImplementation(mockOpenSettings);
     useCivicStore.setState({
       permissionState: 'undetermined',
@@ -220,6 +226,9 @@ describe('Report creation integration', () => {
       'file:///cache/watermarked.jpg',
       expect.any(String)
     );
+    expect(mockValidateWatermarkedPhotoCapture).toHaveBeenCalledWith(
+      'file:///cache/watermarked.jpg'
+    );
     expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
       'civic-pulse-reporter-identity',
       JSON.stringify({ name: 'Dian', phone: '+628123456789' })
@@ -239,6 +248,69 @@ describe('Report creation integration', () => {
         (report) => report.id === createdReport.id
       )
     ).toBe(true);
+  });
+
+  it('rejects an undersized watermarked capture and lets the user retake the photo', async () => {
+    const onSave = jest.fn();
+    const refreshCurrentLocation = jest
+      .fn<Promise<Coordinates | null>, []>()
+      .mockResolvedValue(currentCoordinates);
+    mockValidateWatermarkedPhotoCapture.mockImplementationOnce(() => {
+      throw new Error(
+        'Hasil foto ber-watermark kosong atau terlalu kecil. Ambil foto kembali.'
+      );
+    });
+
+    await render(
+      <ReportCreationModal
+        visible
+        theme={LIGHT_THEME}
+        refreshCurrentLocation={refreshCurrentLocation}
+        onClose={jest.fn()}
+        onSave={onSave}
+      />
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('take-report-photo-button')).toBeTruthy()
+    );
+    await fireEvent.press(screen.getByTestId('take-report-photo-button'));
+    const photo = screen.getByTestId('captured-report-photo');
+    expect(captureRef).not.toHaveBeenCalled();
+    await act(async () => {
+      photo.props.onLoad();
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('save-report-button').props.accessibilityState.disabled
+      ).toBe(false)
+    );
+
+    await fireEvent.changeText(
+      screen.getByTestId('report-description-input'),
+      'Trotoar rusak dan berbahaya.'
+    );
+    await fireEvent.changeText(
+      screen.getByTestId('reporter-name-input'),
+      'Dian'
+    );
+    await fireEvent.changeText(
+      screen.getByTestId('reporter-phone-input'),
+      '+628123456789'
+    );
+    await fireEvent.press(screen.getByTestId('save-report-button'));
+
+    expect(await screen.findByTestId('report-save-error')).toHaveTextContent(
+      /terlalu kecil/
+    );
+    expect(screen.getByTestId('retake-report-photo-button')).toBeTruthy();
+    expect(saveWatermarkedPhoto).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('retake-report-photo-button'));
+    await waitFor(() =>
+      expect(screen.getByTestId('take-report-photo-button')).toBeTruthy()
+    );
   });
 
   it('shows a settings action when camera access is permanently denied', async () => {

@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   Alert,
   FlatList,
@@ -18,6 +17,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CategoryFilterBar } from './src/components/CategoryFilterBar';
 import { BottomTabBar, CivicPulseTab } from './src/components/BottomTabBar';
+import { AppHeader } from './src/components/AppHeader';
 import { CivicMapModal } from './src/components/CivicMapModal';
 import type { CivicMapViewport } from './src/components/CivicMapSection';
 import { DocumentVaultTab } from './src/components/DocumentVaultTab';
@@ -796,11 +796,13 @@ function CivicPulseScreen() {
       ? 'Laporan'
       : activeTab === 'documents'
         ? 'Dokumen'
-        : 'Profil';
+        : activeTab === 'profile'
+          ? 'Profil'
+          : null;
   const unreadNotificationCount = localNotifications.filter(
     (notification) => !notification.isRead
   ).length;
-  const renderHeaderActions = (isBrandHeader: boolean) => (
+  const renderHeaderActions = () => (
     <View
       testID="header-secondary-actions"
       style={styles.headerSecondaryActions}
@@ -811,12 +813,8 @@ function CivicPulseScreen() {
         style={({ pressed }) => [
           styles.headerActionButton,
           {
-            backgroundColor: isBrandHeader
-              ? theme.headerActionBg
-              : theme.surfaceMuted,
-            borderColor: isBrandHeader
-              ? theme.headerActionBorder
-              : theme.border,
+            backgroundColor: theme.headerActionBg,
+            borderColor: theme.headerActionBorder,
           },
           pressed && styles.pressed,
         ]}
@@ -830,7 +828,7 @@ function CivicPulseScreen() {
         <Ionicons
           name="notifications-outline"
           size={19}
-          color={isBrandHeader ? theme.headerActionText : theme.text}
+          color={theme.headerActionText}
         />
         {unreadNotificationCount > 0 ? (
           <View
@@ -839,9 +837,7 @@ function CivicPulseScreen() {
               styles.notificationBadge,
               {
                 backgroundColor: theme.dangerSolid,
-                borderColor: isBrandHeader
-                  ? theme.brandGradientStart
-                  : theme.surface,
+                borderColor: theme.brandGradientStart,
               },
             ]}
           >
@@ -864,14 +860,10 @@ function CivicPulseScreen() {
           {
             backgroundColor: isEmergencyMode
               ? theme.dangerSolid
-              : isBrandHeader
-                ? theme.headerActionBg
-                : theme.dangerBg,
+              : theme.headerActionBg,
             borderColor: isEmergencyMode
               ? theme.dangerSolid
-              : isBrandHeader
-                ? theme.headerActionBorder
-                : theme.dangerBorder,
+              : theme.headerActionBorder,
           },
           pressed && styles.pressed,
         ]}
@@ -889,9 +881,7 @@ function CivicPulseScreen() {
           color={
             isEmergencyMode
               ? theme.dangerSolidText
-              : isBrandHeader
-                ? theme.headerActionText
-                : theme.dangerText
+              : theme.headerActionText
           }
         />
         <Text
@@ -903,9 +893,7 @@ function CivicPulseScreen() {
             {
               color: isEmergencyMode
                 ? theme.dangerSolidText
-                : isBrandHeader
-                  ? theme.headerActionText
-                  : theme.dangerText,
+                : theme.headerActionText,
             },
           ]}
         >
@@ -922,95 +910,36 @@ function CivicPulseScreen() {
       testID="civic-pulse-root"
     >
       <StatusBar style={theme.statusBarStyle} />
-      {activeTab === 'home' ? (
-        <LinearGradient
-          testID="app-header"
-          colors={
-            [theme.brandGradientStart, theme.brandGradientEnd] as const
-          }
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[
-            styles.homeHeader,
-            isLandscape && styles.headerLandscape,
-          ]}
-        >
-          <View testID="header-top-row" style={styles.homeHeaderTopRow}>
-            <View style={styles.headerTextGroup}>
-              <View
-                style={[
-                  styles.headerLogo,
-                  { backgroundColor: theme.headerActionBg },
-                ]}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-              >
-                <Ionicons
-                  name="pulse-outline"
-                  size={21}
-                  color={theme.headerActionText}
-                />
-              </View>
-              <View style={styles.headerTitleGroup}>
-                <Text
-                  testID="app-header-title"
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                  style={[
-                    styles.appTitle,
-                    { color: theme.headerActionText },
-                  ]}
-                >
-                  Civic Pulse
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                  style={[
-                    styles.appSubtitle,
-                    { color: theme.headerActionText },
-                  ]}
-                >
-                  Lapor. Peduli. Bersama.
-                </Text>
-              </View>
-            </View>
-            {renderHeaderActions(true)}
-          </View>
-          <Text
-            testID="home-header-greeting"
-            style={[
-              styles.homeHeaderGreeting,
-              { color: theme.headerActionText },
-            ]}
-          >
-            Halo!
-          </Text>
-        </LinearGradient>
-      ) : (
+      <AppHeader
+        theme={theme}
+        actions={renderHeaderActions()}
+        greeting={activeTab === 'home' ? 'Halo, Warga!' : undefined}
+        isLandscape={isLandscape}
+      />
+      {activeTabTitle ? (
         <View
-          testID="app-header"
+          testID="tab-page-heading"
           style={[
-            styles.compactHeader,
-            {
-              backgroundColor: theme.surface,
-              borderBottomColor: theme.border,
-            },
-            isLandscape && styles.headerLandscape,
+            styles.pageHeading,
+            { backgroundColor: theme.background },
           ]}
         >
           <Text
-            testID="app-header-title"
-            numberOfLines={1}
-            style={[styles.compactHeaderTitle, { color: theme.text }]}
+            testID="tab-page-title"
+            style={[styles.pageTitle, { color: theme.text }]}
           >
             {activeTabTitle}
           </Text>
-          {renderHeaderActions(false)}
+          {activeTab === 'reports' ? (
+            <Text
+              testID="tab-page-subtitle"
+              style={[styles.pageSubtitle, { color: theme.textSecondary }]}
+            >
+              Pantau laporan warga di sekitar
+            </Text>
+          ) : null}
         </View>
-      )}
+      ) : null}
 
       {activeTab === 'home' ? (
         <ScrollView
@@ -1165,77 +1094,33 @@ const styles = StyleSheet.create({
   hydrationLineShort: {
     width: '55%',
   },
-  headerLandscape: {
-    paddingVertical: 6,
-  },
   safeArea: {
     flex: 1,
   },
   contentPanel: {
     flex: 1,
   },
-  homeHeader: {
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 14,
-    gap: 12,
-  },
-  compactHeader: {
-    minHeight: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  pageHeading: {
+    minHeight: 68,
+    justifyContent: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    gap: 8,
+    paddingVertical: 10,
+    gap: 2,
   },
-  headerTextGroup: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-  },
-  homeHeaderTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  compactHeaderTitle: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 20,
+  pageTitle: {
+    fontSize: 22,
+    lineHeight: 27,
     fontWeight: '800',
   },
-  homeHeaderGreeting: {
-    paddingLeft: 2,
-    fontSize: 24,
-    fontWeight: '800',
+  pageSubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
   },
   headerSecondaryActions: {
     flexDirection: 'row',
     alignItems: 'center',
     flexShrink: 0,
     gap: 6,
-  },
-  headerLogo: {
-    width: 38,
-    height: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 14,
-  },
-  headerTitleGroup: {
-    flex: 1,
-    minWidth: 0,
-  },
-  appTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  appSubtitle: {
-    fontSize: 10,
   },
   headerActionButton: {
     position: 'relative',

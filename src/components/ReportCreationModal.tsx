@@ -41,7 +41,10 @@ import {
   ReportCategory,
 } from '../types/civic';
 import { formatWatermark } from '../utils/watermark';
-import { saveWatermarkedPhoto } from '../services/documentVault';
+import {
+  saveWatermarkedPhoto,
+  validateWatermarkedPhotoCapture,
+} from '../services/documentVault';
 import { REPORT_CATEGORY_OPTIONS } from '../data/reportCategories';
 
 interface ReportCreationModalProps {
@@ -351,6 +354,16 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
     setSaveError('Foto tidak dapat ditampilkan. Ambil foto kembali.');
   }, []);
 
+  const handleRetakePhoto = useCallback(() => {
+    removeTemporaryPhoto(photoUri);
+    setDraftPhotoUri(null);
+    setCapturedAt(null);
+    setIsImageLoaded(false);
+    setIsCameraReady(false);
+    setSaveError(null);
+    setScreen('camera');
+  }, [photoUri, setDraftPhotoUri]);
+
   const handleReporterNameChange = useCallback((value: string) => {
     identityEditedRef.current = true;
     setReporterName(value);
@@ -414,6 +427,7 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
         });
       });
       temporaryWatermarkedUri = await viewShot.capture();
+      validateWatermarkedPhotoCapture(temporaryWatermarkedUri);
       const savedPhotoUri = await saveWatermarkedPhoto(
         temporaryWatermarkedUri,
         reportId
@@ -441,7 +455,10 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
     } catch (error) {
       console.error('Unable to save the report or watermarked photo.', error);
       setSaveError(
-        'Laporan atau foto gagal disimpan. Periksa ruang penyimpanan dan coba lagi.'
+        error instanceof Error &&
+          error.message.startsWith('Hasil foto ber-watermark')
+          ? error.message
+          : 'Laporan atau foto gagal disimpan. Periksa ruang penyimpanan dan coba lagi.'
       );
     } finally {
       removeTemporaryPhoto(temporaryWatermarkedUri);
@@ -459,6 +476,8 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
     reporterPhone,
     setDraftPhotoUri,
   ]);
+  const hasWatermarkedCaptureError =
+    saveError?.startsWith('Hasil foto ber-watermark') ?? false;
 
   const watermark = useMemo(
     () =>
@@ -856,9 +875,40 @@ export const ReportCreationModal = React.memo(function ReportCreationModal({
               </Text>
             ) : null}
             {saveError ? (
-              <Text testID="report-save-error" style={[styles.errorText, { color: theme.dangerText }]}>
-                {saveError}
-              </Text>
+              <View style={styles.saveErrorBlock}>
+                <Text
+                  testID="report-save-error"
+                  style={[styles.errorText, { color: theme.dangerText }]}
+                  accessibilityRole="alert"
+                >
+                  {saveError}
+                </Text>
+                {hasWatermarkedCaptureError ? (
+                  <Pressable
+                    testID="retake-report-photo-button"
+                    onPress={handleRetakePhoto}
+                    style={({ pressed }) => [
+                      styles.retakeButton,
+                      {
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
+                      },
+                      pressed && styles.pressedButton,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ambil foto laporan kembali"
+                  >
+                    <Text
+                      style={[
+                        styles.retakeButtonText,
+                        { color: theme.accentText },
+                      ]}
+                    >
+                      Ambil Foto Ulang
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : null}
 
             <Pressable
@@ -976,6 +1026,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     textAlign: 'center',
+  },
+  saveErrorBlock: {
+    alignItems: 'stretch',
+    gap: 8,
+  },
+  retakeButton: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  retakeButtonText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  pressedButton: {
+    opacity: 0.72,
   },
   primaryButton: {
     minHeight: 48,

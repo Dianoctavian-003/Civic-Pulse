@@ -338,12 +338,14 @@ describe('Civic Pulse Integration Tests', () => {
     expect(screen.getByText('Civic Pulse')).toBeTruthy();
     expect(screen.getByText('Lapor. Peduli. Bersama.')).toBeTruthy();
     expect(screen.getByTestId('home-header-greeting')).toHaveTextContent(
-      'Halo!'
+      'Halo, Warga!'
     );
+    expect(screen.getByText('Buat Laporan')).toBeTruthy();
+    expect(screen.getByText('Pilih jenis kejadian')).toBeTruthy();
+    expect(screen.queryByTestId('home-report-banner')).toBeNull();
     expect(
-      screen.getByText('Laporkan kejadian di jalan dengan mudah di sini!')
-    ).toBeTruthy();
-    expect(screen.getByTestId('home-report-banner')).toBeTruthy();
+      screen.queryByText('Laporkan kejadian di jalan dengan mudah di sini!')
+    ).toBeNull();
     expect(screen.queryByTestId('floating-report-button')).toBeNull();
     expect(screen.queryByTestId('theme-toggle-button')).toBeNull();
     expect(screen.getByTestId('open-local-notifications')).toBeTruthy();
@@ -439,7 +441,11 @@ describe('Civic Pulse Integration Tests', () => {
     await fireEvent.press(screen.getByTestId('close-fullscreen-map-button'));
     await openReportsTab();
     expect(screen.queryByTestId('floating-report-button')).toBeNull();
-    expect(screen.getByTestId('app-header-title')).toHaveTextContent('Laporan');
+    expect(screen.getByTestId('app-header-title')).toHaveTextContent('Civic Pulse');
+    expect(screen.getByTestId('tab-page-title')).toHaveTextContent('Laporan');
+    expect(screen.getByTestId('tab-page-subtitle')).toHaveTextContent(
+      'Pantau laporan warga di sekitar'
+    );
     expect(
       screen.getByText(`Laporan Infrastruktur (${INITIAL_CIVIC_REPORTS.length})`)
     ).toBeTruthy();
@@ -572,7 +578,7 @@ describe('Civic Pulse Integration Tests', () => {
     );
   });
 
-  it('navigates tabs and shows the Document Vault directly in its tab', async () => {
+  it('uses the shared branded header and one page title across all tabs', async () => {
     await render(<App />);
 
     const tabIds = ['home', 'reports', 'documents', 'profile'];
@@ -582,6 +588,9 @@ describe('Civic Pulse Integration Tests', () => {
     expect(
       screen.getByTestId('bottom-tab-home').props.accessibilityState.selected
     ).toBe(true);
+    const sharedHeaderMinHeight = StyleSheet.flatten(
+      screen.getByTestId('app-header').props.style
+    ).minHeight;
 
     await fireEvent.press(screen.getByTestId('bottom-tab-reports'));
     expect(
@@ -589,12 +598,32 @@ describe('Civic Pulse Integration Tests', () => {
     ).toBe(true);
     expect(screen.getByTestId('reports-list')).toBeTruthy();
     expect(screen.getByTestId('report-card-rep-001')).toBeTruthy();
+    expect(screen.getByTestId('app-header')).toBeTruthy();
+    expect(screen.getByTestId('app-header-title')).toHaveTextContent('Civic Pulse');
+    expect(
+      StyleSheet.flatten(screen.getByTestId('app-header').props.style).minHeight
+    ).toBe(sharedHeaderMinHeight);
+    expect(screen.getByText('Lapor. Peduli. Bersama.')).toBeTruthy();
+    expect(screen.getByTestId('tab-page-title')).toHaveTextContent('Laporan');
+    expect(screen.getByTestId('tab-page-subtitle')).toHaveTextContent(
+      'Pantau laporan warga di sekitar'
+    );
+    expect(screen.queryByTestId('home-header-greeting')).toBeNull();
+    expect(screen.getByTestId('header-greeting-spacer')).toBeTruthy();
     expect(screen.queryByTestId('floating-report-button')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('bottom-tab-documents'));
     await waitFor(() =>
       expect(screen.getByTestId('document-vault-tab')).toBeTruthy()
     );
+    expect(screen.getByTestId('app-header')).toBeTruthy();
+    expect(screen.getByTestId('app-header-title')).toHaveTextContent('Civic Pulse');
+    expect(
+      StyleSheet.flatten(screen.getByTestId('app-header').props.style).minHeight
+    ).toBe(sharedHeaderMinHeight);
+    expect(screen.getByTestId('tab-page-title')).toHaveTextContent('Dokumen');
+    expect(screen.queryByTestId('tab-page-subtitle')).toBeNull();
+    expect(screen.queryByText('Document Vault')).toBeNull();
     expect(screen.queryByTestId('open-vault-from-documents-tab')).toBeNull();
     expect(screen.getByTestId('vault-empty')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('take-photo-from-vault'));
@@ -603,14 +632,25 @@ describe('Civic Pulse Integration Tests', () => {
 
     await fireEvent.press(screen.getByTestId('bottom-tab-profile'));
     expect(screen.getByTestId('profile-screen')).toBeTruthy();
+    expect(screen.getByTestId('app-header')).toBeTruthy();
+    expect(screen.getByTestId('app-header-title')).toHaveTextContent('Civic Pulse');
+    expect(screen.getByTestId('tab-page-title')).toHaveTextContent('Profil');
+    expect(screen.getAllByText('Profil')).toHaveLength(2);
+    expect(
+      StyleSheet.flatten(screen.getByTestId('app-header').props.style).minHeight
+    ).toBe(sharedHeaderMinHeight);
     expect(screen.queryByTestId('floating-report-button')).toBeNull();
     await waitFor(() =>
       expect(screen.queryByTestId('profile-identity-loading')).toBeNull()
     );
 
     await fireEvent.press(screen.getByTestId('bottom-tab-home'));
+    expect(screen.getByTestId('home-header-greeting')).toHaveTextContent(
+      'Halo, Warga!'
+    );
+    expect(screen.queryByTestId('tab-page-heading')).toBeNull();
     expect(screen.queryByTestId('floating-report-button')).toBeNull();
-    await fireEvent.press(screen.getByTestId('home-report-banner'));
+    await fireEvent.press(screen.getByTestId('home-category-road_damage'));
     await waitFor(() =>
       expect(screen.getByTestId('report-creation-modal')).toBeTruthy()
     );
